@@ -1,0 +1,285 @@
+---
+name: classify-design-figurev2
+description: Search the DesignX catalog and present 10 ranked templates with one best recommendation. Select 6 solely by the current brief and 4 using confirmed history when enough suitable matches exist. Wait for the user to explicitly select a template before generating or recording a choice. Also classify and archive design references, processing multi-template additions sequentially with a fresh subagent per template.
+---
+
+# Classify, Archive, and Select Design Templates
+
+## Required template selection
+
+**Present 10 ranked recommendations in the conversation, then wait for the user to select a template.** Apply this workflow to each new retrieval request, including a request to generate a design immediately using the library. Provide stable numbers, names and IDs, previews when available, and a brief reason for each recommendation. Mark one best recommendation as a proposal. Finish the recommendation turn by inviting the user to choose.
+
+**Use a 60/40 split within the 10 recommendations.** Select 6 based solely on the current brief and lock them before reading preference history. Select 4 distinct options that fit the same brief and also match the user's confirmed selection history. Explain the evidence for each of the 4. If history is unavailable, the user opts out, or fewer than 4 eligible matches remain, fill the open slots from the current-brief ranking and report the actual split.
+
+An explicit selection identifies one template, such as “use option 3,” “use your top recommendation” after the list is displayed, or a specific Template Skill ID or path supplied by the user. A request to generate, an instruction to use DesignX, or a request to recommend the best template does not select one. Wait for the explicit selection before calling an image-generation tool, producing a final design, or recording a template choice. When the user has already explicitly named the exact template to use, continue with that template without a new recommendation round.
+
+## Catalog structure
+
+Use the seven-level catalog schema:
+
+`Type → Scenario → Purpose → Domain → Subject → Visual Style → Color Palette → Skill paths`
+
+Keep Domain broad and stable; put the concrete product, object, holiday, research topic, or other retrieval detail in Subject. Keep every final Color Palette leaf at 10 paths or fewer.
+
+## Paths
+
+Set `DESIGNX_ROOT` to the absolute parent directory of this Skill directory. Resolve these paths from `DESIGNX_ROOT`:
+
+- Default retrieval catalog: `catalog.json`. Use an alternate catalog only when the user identifies it.
+- Template Skills: resolve each catalog leaf path from the parent directory of the catalog used for that lookup.
+- Archive and maintenance library: `DESIGNX_ROOT`, with `catalog.json` and `items/` at its root.
+- Use `rewrite-reverse-image-prompt/SKILL.md` to create a new template's `SKILL.en.md`.
+- Preference Skill: `summarize-design-preferences/`. Refer to its absolute path as `PREFERENCE_SKILL_DIR`.
+- Preference database: `.designx-state/preferences.sqlite3`. Refer to its absolute path as `PREFERENCE_DB`.
+- Image generation CLI: `imagegen/scripts/image_gen.py`. Refer to its absolute path as `IMAGEGEN_CLI`.
+
+Resolve these references from this Skill directory:
+
+- Schema and examples: [references/archive-schema.md](references/archive-schema.md)
+- Taxonomy rules: [references/taxonomy.md](references/taxonomy.md)
+
+Each Template Skill contains the English `SKILL.en.md`, `metadata.json`, and a single `assets/` directory for preserved reference images. Resolve entries in `metadata.json`'s `reference_assets` relative to `assets/` in their listed order. A folder-based template is one Template Skill and keeps every source image. Python plot templates additionally contain `scripts/reference_plot.py` and `references/example_data.json`.
+
+Never store absolute paths in the catalog. Store each Template Skill path exactly once.
+
+## Read first
+
+Read [references/taxonomy.md](references/taxonomy.md) before classifying. Read [references/archive-schema.md](references/archive-schema.md) before writing candidate JSON or changing the catalog.
+
+Use complete human-readable English labels, normally Title Case. Reuse an accurate existing sibling first, but create a durable label when reuse would lose meaning. Never use pinyin in hierarchy labels or detailed keywords. Use English `snake_case` only for detailed metadata tags.
+
+## Mandatory classification
+
+Choose nodes in exactly this order:
+
+1. `Type`: visual form, such as `Poster`, `Illustration`, `Presentation`, `Banner`, `Web UI`, or `Mobile UI`.
+2. `Scenario`: explicit use context, such as `E-commerce & Retail Marketing` or `Education & Campus Communication`.
+3. `Purpose`: concrete communication job, such as `Product Promotion & Sales` or `School Opening Promotion`.
+4. `Domain`: stable broad field, such as `Consumer Electronics` or `Education & Campus`.
+5. `Subject`: concrete object or detailed topic, such as `Smartphone`, `Laptop Computer`, `Apple iPhone`, or `Back-to-School Season`.
+6. `Visual Style`: primary overall design language plus at most one secondary metadata label.
+7. `Color Palette`: primary dominant palette plus at most two secondary metadata labels.
+8. Final array: relative Template Skill paths.
+
+For `Web UI` and `Mobile UI`, Subject must describe the actual product, service, workflow, or business function visible in the interface. Keep company, client, site, and brand names only as provenance in `content`; never use them to manufacture a unique Subject. Prefer `Kafka Consulting Services`, `Email Marketing Software`, `Design Collaboration Platform`, or `Online Accounting Software`. Reject labels such as `Business Service — OSO`, `SaaS Product — Acme`, and `Website — Brand Name`.
+
+When source tags are broad (`business`, `saas`, `product`, `website`, or `inspiration`), inspect the visible hero copy, navigation, feature headings, title, URL semantics, and other preserved screens before choosing Subject. If a UI leaf exceeds 10, refine it by real capability, audience, workflow, delivery model, or service specialization—not by brand name, sequence number, style, color, or layout.
+
+Canonical examples:
+
+`Poster → E-commerce & Retail Marketing → Product Promotion & Sales → Consumer Electronics → Apple iPhone → Modern → Blue`
+
+`Poster → Education & Campus Communication → School Opening Promotion → Education & Campus → Back-to-School Season → Playful → Blue`
+
+Do not use `Poster → Personal → Holiday Greeting → Back to School`. `Personal` is ambiguous, the Purpose is wrong, and `Back to School` is a Subject rather than a Domain.
+
+For `Data Visualization`, use the chart family as Scenario, `Data Analysis & Reporting` as the usual Purpose, the discipline as Domain, and the specific research topic as Subject.
+
+## Leaf capacity
+
+Before inserting a path, count paths in the target Color Palette leaf.
+
+- If the result would contain at most 10 paths, archive normally.
+- If it would exceed 10, inspect every member and refine Subject for the entire oversized group using meaningful qualifiers such as `Apple iPhone — Product Comparison` or `Back-to-School Season — Student Guide`.
+- Store the broader Subject in metadata `subject_path`; retrieval for the broader Subject must include all refined children.
+- Never append `Reference Set NN`, sequence numbers, hashes, or other mechanical shards. If a group still exceeds 10, inspect source titles, keyword lists, audiences, occasions, depicted objects, campaign mechanics, and visual composition until every refined label describes a real, human-understandable distinction.
+
+The archiver rejects insertion into a leaf that already has 10 paths.
+
+## Tree representation
+
+Represent every non-leaf child through an array containing single-key objects:
+
+```json
+{
+  "Poster": [
+    {"E-commerce & Retail Marketing": [
+      {"Product Promotion & Sales": [
+        {"Consumer Electronics": [
+          {"Apple iPhone": [
+            {"Modern": [
+              {"Blue": ["items/poster/tpl-..."]}
+            ]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]
+}
+```
+
+Do not replace arrays with nested objects or add wrapper keys. `_meta` is the only reserved root key.
+
+## Add multiple templates
+
+When the user asks to add multiple templates in one request, queue the templates in the supplied order. Use the template boundaries in [Prepare input](#prepare-input). A coherent folder or multipage set goes to one subagent unless the user asks to split it.
+
+1. Start a fresh subagent with a clean context for the first template. Give it only that template's source paths and evidence, the absolute path to this Skill, `DESIGNX_ROOT`, and a separate staging directory. The parent agent manages the queue and gathers results.
+2. Have each subagent follow [Prepare input](#prepare-input) and the single-template steps under [Archive and maintain](#archive-and-maintain). It checks for duplicates, classifies new templates, prepares the English Skill, archives the template, and verifies the result. Use [Python plot archival mode](#python-plot-archival-mode) when applicable. The subagent returns the archived or existing Skill path, or the failure and any library changes.
+3. Wait for the subagent to finish and its outcome to be verified before starting a fresh subagent for the next template. Keep at most one template subagent active and assign each subagent only one template. After an item-specific failure, confirm the library is consistent before continuing. Pause the queue if the library state is uncertain or subagent execution is unavailable, and report which templates are still pending.
+4. Report each template's outcome in queue order, with its Skill path or the reason it failed.
+
+## Prepare input
+
+1. Inspect the highest-resolution source and every page or screen in a multi-image template.
+2. Determine the template boundary before classification. Treat one coherent folder as one template unless the user explicitly asks to split it.
+3. Preserve selected source images unchanged.
+4. Use reliable source titles and keyword lists as semantic evidence, but inspect pixels whenever they are available. Treat phrases such as “手机海报” and “电脑界面” as format descriptions, not proof that the Subject is a phone or computer.
+5. Match the ordered image-content digest with archived templates. Return the existing Template Skill when each page has identical bytes in the same order, regardless of filenames.
+6. For UI references, distinguish provenance from taxonomy: a company name may appear in `content`, but Subject must summarize what the interface offers or enables.
+
+## Create `SKILL.en.md` for a new image template
+
+1. **Open and follow the local [`rewrite-reverse-image-prompt` Skill](../rewrite-reverse-image-prompt/SKILL.md) before authoring `SKILL.en.md`.** Pass the selected reference images as its inputs and use its inspection and rewrite workflow. This step is required for every new image template.
+2. Process every image in archive order, which is the sorted order of paths relative to the source folder. Use the rewrite results to write one self-contained prompt per image or page. Specify the canvas, composition, hierarchy, typography, palette, and imagery. Follow the requested language for text depicted in the image.
+3. Save the results as one staged `SKILL.en.md` with English design instructions and `name` and `description` in the frontmatter. Treat sample wording, identities, and data as examples that future briefs can replace. Verify that each prompt is usable from its text alone.
+
+## Archive and maintain
+
+Run these commands from this Skill directory.
+
+1. Create candidate JSON matching [references/archive-schema.md](references/archive-schema.md).
+2. Provide `vocabulary_decisions` for all seven hierarchy labels and detailed tags.
+3. Complete [Create `SKILL.en.md` for a new image template](#create-skillenmd-for-a-new-image-template), then pass the resulting file to the archiver with the images.
+
+   `python3 scripts/archive_template.py --asset <input-file-or-folder> --record <candidate.json> --english-skill <path-to-SKILL.en.md> --library "$DESIGNX_ROOT"`
+
+4. Verify that the template contains a readable `SKILL.en.md` next to `metadata.json` and that every `reference_assets` entry resolves under the sole `assets/` directory. Verify metadata schema `1.2`, catalog schema `5.0`, a single catalog entry for the path, and at most 10 template paths at its leaf.
+
+Templates with English assessment summaries can be evaluated and recommended for review. Their metadata sets `generation_ready` to `false` until full English design instructions are available.
+
+For a full legacy-library migration, first preview and then apply:
+
+`python3 scripts/reclassify_subjects.py --library "$DESIGNX_ROOT"`
+
+`python3 scripts/reclassify_subjects.py --library "$DESIGNX_ROOT" --apply`
+
+The migration creates a ZIP backup and JSONL before/after audit under `.taxonomy-migrations/subject-v5/` in the library root, refreshes generated Template Skills, and rebuilds the catalog. It preserves authored design instructions.
+
+For a Landingfolio import or repair, use one OCR sample per source site and propagate that service evidence to the site's Landing, Pricing, Login, Signup, About, and error-page variants. Preview and then apply:
+
+`python3 scripts/reclassify_landingfolio.py --source <landingfolio_catalog> --library "$DESIGNX_ROOT"`
+
+`python3 scripts/reclassify_landingfolio.py --source <landingfolio_catalog> --library "$DESIGNX_ROOT" --apply`
+
+This migration must report zero vendor-pattern Subjects, zero non-semantic Subjects, and zero leaves over 10. It writes a text-only ZIP backup and a JSONL before/after audit under `.taxonomy-migrations/landingfolio-service-subject-v1/` in the library root, updates affected metadata and Template Skills, rewrites Landingfolio candidate records, prunes obsolete Subject vocabulary, and rebuilds the catalog. Re-run the preview after apply; `changed_templates` must be `0`.
+
+Use `scripts/rebuild_catalog_facets.py --library "$DESIGNX_ROOT"` to preview a catalog rebuild from metadata, then add `--apply`. Use `scripts/refine_domain.py` only when a broad Domain itself is wrong; refine detailed distinctions primarily through Subject.
+
+## Retrieve
+
+Choose the catalog once per recommendation list. Use the catalog explicitly requested by the user when provided. Set `CATALOG` to its absolute path and `CATALOG_ROOT` to its absolute parent directory. Pass `CATALOG` to all retrieval calls for the list and use `CATALOG_ROOT` to resolve the returned template paths.
+
+```bash
+python3 scripts/search_catalog.py --catalog "$CATALOG" \
+  --type "Poster" --scenario "E-commerce & Retail Marketing" \
+  --purpose "Product Promotion & Sales" --domain "Consumer Electronics" \
+  --subject "Apple iPhone" --visual-style "Modern" --color-palette "Blue" \
+  --query "feature comparison" --limit 20
+```
+
+Use relevant Type and Scenario as early filters on a large catalog. The search script uses a sibling `search-index.sqlite3` when it matches the selected catalog. Repeat `--visual-style` or `--color-palette` for OR matching. Omit filters to search descendants. A broad Subject filter also matches refined Subject children recorded under that family.
+
+## Recommend 10 ranked templates
+
+Resolve a confirmed option against the numbered list for the current brief. If it could refer to multiple lists or templates, ask which template the user means. For an exact Template Skill path or ID supplied as the desired choice, use the catalog indicated by the path, the request, or the previous recommendation. For a standalone ID without a catalog in context, use the default catalog. Inspect the chosen references and record the confirmed choice as described below.
+
+1. Identify the communication goal, audience, required content and assets, format, aspect ratio, and page count. Map the brief to the catalog's canonical Type, Scenario, and Purpose so later choices can be summarized by context.
+2. Build one shared candidate pool from the current brief. Use the seven catalog facets and aliases with `search_catalog.py --limit 20` to start. If the pool lacks enough full matches, broaden the shared search once with a larger limit or related labels. Relax narrower filters such as aspect ratio when this will uncover useful alternatives. Reuse inspected candidates and add distinct results. Inspect beyond the first 10 when the shared pool offers suitable alternatives for the 4 history-based slots. The original brief governs how you assess any gaps.
+3. For each shortlisted candidate, read `SKILL.en.md` and `metadata.json` and visually inspect all reference assets once, including each page or screen. Resolve each `reference_assets` entry relative to that template's `assets/` folder. Reuse the observations for both ranking routes. Consider candidates only when their references can be inspected. For image generation, require a readable `SKILL.en.md` and exclude templates whose metadata sets `generation_ready` to `false` or `rendering_method` to `python`. Judge fit using these criteria.
+
+   - **Layout.** Check the grid, alignment, reading order, focal points, and placement of text and images. Match those roles to the content the user needs to communicate.
+   - **Information density.** Check the amount and grouping of information, whitespace, and how easily the design can be scanned at the intended size.
+   - **Text capacity.** Check whether there is readable space for the actual headline, body copy, labels, data, and any required text. Account for the language, line breaks, and the space needed for fixed copy.
+   - **Typography.** Compare the hierarchy of titles, body text, and labels, along with type treatment, size, weight, spacing, and contrast in the reference. Name an exact font family only when confirmed by the template or source material.
+   - **Imagery.** Check the role, scale, crop, and placement of photos, illustrations, icons, or charts. Make sure the user's material can fit those slots and play the intended role.
+   - **Style and color.** Check whether the visual language and palette fit the audience, purpose, and brand requirements.
+   - **Aesthetic quality.** Assess the composition as a whole. Look for balanced proportions, deliberate focal points, a coherent rhythm, and consistent treatment of spacing, color, type, and images. Judge whether the reference's visual appeal can carry over to the user's content.
+   - **Functional fit.** Assess whether the intended audience can find the key information, understand relationships, and take the intended action. Check the relevant tasks in the actual medium, such as recognizing event details on a poster, comparing values on a slide, or locating the primary control in an interface.
+
+4. Rank the shared pool using only the current brief. Put templates that satisfy the requirements first and rank by category and subject fit, functional fit, aesthetic quality, and adaptation effort. Identify which templates are full matches. Lock the first 6 distinct recommendations from this ranking before reading any preference summary.
+5. Compose the 10 recommendations using the shared rankings and preference workflow below. Present them in ranked order. For each entry, give its name, path or ID, a preview when available, and a reason grounded in the reference. Label its basis as current brief only or current brief plus confirmed preferences. For a near match, identify its gap and required adaptation. Mark the first entry as the **best recommendation** and explain its aesthetic quality and functional fit. Use the nearest verified alternatives to fill the list when full matches run out. If the broadened search genuinely yields fewer than 10 eligible templates, show the verified options and explain the shortfall.
+6. End the recommendation turn and wait for the user to choose. After an explicit choice, invoke the preference Skill to update the store. If generation was requested, adapt the chosen template to the brief and follow [GPT-image-only generation](#gpt-image-only-generation).
+
+For a multi-page deliverable, judge coverage across the planned pages when choosing one template. Choose each output page's layout from the selected template's `SKILL.en.md`.
+
+### Apply preferences to the shared pool
+
+After finalizing the current-brief ranking, read the summary once for the brief's Type, Scenario, and Purpose. Skip the read when the user asks for request-only recommendations.
+
+```bash
+python3 "$PREFERENCE_SKILL_DIR/scripts/preference_memory.py" --db "$PREFERENCE_DB" read \
+  --type "$BRIEF_TYPE" --scenario "$BRIEF_SCENARIO" --purpose "$BRIEF_PURPOSE"
+```
+
+Reuse the observed features from visual review. For each candidate, pass `visual_style` from `metadata.visual_styles`, `color_palette` from `metadata.color_palettes`, and `layout` from `metadata.structure.forms` when available. Add verified visual features under the same keys used by the preference Skill. Use equivalent known labels where the source actually supports them.
+
+Pass one JSON object on stdin to `python3 scripts/compose_recommendations.py`. Set `request_ranked` to the independent ranking. Each row has `id` (the catalog path), `full_match` (a boolean), and optional `traits` (a mapping from facet names to lists of labels). Set `preference_eligible` to `false` for a candidate whose adaptation would be impractical or materially heavier than other options at the same fit level. Set `preference_summary` to the output from the read command.
+
+The composer preserves the first 6 current-brief choices and uses the next 4 slots for distinct, eligible candidates with positive evidence from confirmed history. Rank the history-based candidates by fit tier first and then by preference score. The score uses the strongest matching historical label in each facet plus the count for the exact template. An adaptable near match may fill a history-based slot when there are too few full matches with positive history. Keep full matches ahead of near matches in the displayed list. Fill unused preference slots from the current-brief ranking. Omit `preference_summary` when the user requests current-brief-only recommendations or no summary is available. Use `request_count`, `preference_count`, and each entry's `basis` and `preference_evidence` to report the actual split and reasons.
+
+### Update memory after the user chooses
+
+Keep the catalog path, its parent directory, the numbered result-to-path mapping, brief context, and verified visual traits with the recommendation turn. Use the current request turn ID or generate one UUID for the list so later replies such as “use option 3” refer to a stable selection event. When the user makes a confirmed choice, load and follow `SKILL.md` in `PREFERENCE_SKILL_DIR`. Pass the selected template's catalog parent as `--library`, along with the catalog-relative template path and saved observations, before proceeding with any requested generation. A best recommendation is the agent's proposal until the user confirms it.
+
+## GPT-image-only generation
+
+Start generation only after the user explicitly selects the template to use.
+
+Resolve the selected template directory relative to the directory containing the catalog used for retrieval. Read `metadata.json` and `SKILL.en.md`. If `SKILL.en.md` is unreadable or `generation_ready` is `false`, report that the template lacks full English design instructions and stop the image-generation workflow. For Python plot templates, use the archived plotting procedure when the user asks for a reproducible plot. For image templates, use `SKILL.en.md` as the sole source for the template's design instructions and build each generation prompt from those instructions and the current brief.
+
+Use template reference images only for retrieval, evaluation, and previews. Keep them out of generation prompts and image inputs, including images already shown in the conversation. For a new visual, use text-to-image. When the user requests an edit to an existing image, use that image only as the edit target and follow the same written design instructions.
+
+1. Check whether `OPENAI_API_KEY` is non-empty without exposing it.
+2. If present, use `IMAGEGEN_CLI` with `gpt-image-2`. Use `generate` with the text prompt for new visuals. See the [bundled CLI reference](../imagegen/references/cli.md).
+3. Otherwise use Codex built-in GPT-image. For new visuals, pass the text prompt and omit `referenced_image_paths` and `num_last_images_to_include`.
+4. Inspect the result and regenerate when structure, text, or content is wrong.
+5. Do not substitute stock search, screenshots, SVG, HTML/CSS, canvas, presentation-native drawing, or programmatic rendering for the final visual.
+6. For PPTX or PDF, generate every visual page with GPT-image and only package the unchanged pages.
+7. If exact plotted values or editable chart geometry are required, stop after template retrieval and explain the incompatibility.
+
+## Python plot archival mode
+
+Python plot templates may preserve an existing reproducible plot even though final template-guided visual generation is GPT-image-only.
+
+1. Add `rendering_method: "python"` and a valid `python_plot` object.
+2. Preserve the reference script and example data. Archive the English plotting instructions in `SKILL.en.md`. The archiver writes plotting instructions from the metadata when no English Skill is supplied.
+3. Require future users' actual values, deterministic rendering, runnable code, raster plus vector output, and visual verification.
+4. Never invent missing observations.
+
+## Completion checks
+
+- Order is Type → Scenario → Purpose → Domain → Subject → Visual Style → Color Palette → paths.
+- Domain is broad; Subject is concrete and searchable.
+- Scenario and Purpose use complete understandable phrases.
+- No pinyin remains in hierarchy labels or detailed keywords.
+- Every metadata file uses schema `1.2`; catalog uses `5.0`.
+- Every Skill path appears once. Every referenced asset and template `SKILL.en.md` exists.
+- Every leaf contains 1–10 paths.
+- No hierarchy label contains `Reference Set`, a sequence-number bucket, or another non-semantic partition.
+- No Web UI or Mobile UI Subject uses a company, client, site, or brand name in place of a service, product, workflow, or functional category.
+- Broad Subject search returns detailed Subject children.
+
+## Image geometry and Banner disambiguation
+
+Keep the seven-level catalog hierarchy unchanged. Independently store `aspect_ratios`,
+`aspect_ratio_keywords`, and ordered `image_geometry` in each template metadata record.
+`image_geometry` has one entry per `reference_assets` image, with `asset`, displayed
+`width`, `height`, exact reduced `aspect_ratio` (width:height), and `orientation`.
+Measure every image after accounting for EXIF orientation without changing its bytes.
+Use `aspect_ratio_16_9`-style keywords, `portrait` / `landscape` / `square`, and
+`mixed_aspect_ratios` when exact ratios differ. Do not infer an entire group's ratio
+from its cover or replace its different page sizes with an average. These geometry
+keywords are separate from semantic `content_keywords` and do not create tree levels.
+The archiver measures these fields automatically. Search accepts `--aspect-ratio "2:5"`
+and ratio expressions in `--query`; 2:5 means width:height, not height:width.
+
+Type must describe the actual artifact, not its proportions. A tall recruitment,
+recognition, birthday, or event announcement poster remains `Poster`; it is not a
+`Banner` because its source tags include roll-up stand / 易拉宝. Use `Banner` for an
+actual strip advertisement, web banner, or promotional carousel placement supported
+by content/context. A wide canvas alone does not establish Banner either.
+
+## Template directory identifiers
+
+New archives use `items/<type-slug>/tpl-<asset-sha256-first20>/`. Order the reference images as recorded in `reference_assets` and compute SHA-256 from each file's bytes. Encode `{"images":[...],"schema":"designx-assets-v1"}` as UTF-8 JSON with sorted object keys and compact separators, preserving the image array order, and hash the encoded bytes with SHA-256. Store the full asset digest in `metadata.json` and use its first 20 lowercase hexadecimal characters for the directory ID. Image filenames and taxonomy labels are independent of the asset digest. Use each full image SHA-256 for individual image comparisons.

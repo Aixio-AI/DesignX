@@ -1,0 +1,4 @@
+interface:
+  display_name: "Design Preference Summary"
+  short_description: "Record template choices and summarize visual preferences"
+  default_prompt: "Use $summarize-design-preferences to record my confirmed template choice and update the preferences for this design scenario."
