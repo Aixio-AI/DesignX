@@ -1,6 +1,6 @@
 ---
 name: summarize-design-preferences
-description: Record confirmed DesignX template choices and summarize recurring visual preferences by design scenario. Use when a user selects a DesignX template or classify-design-figurev2 needs preference evidence for a new brief.
+description: Record confirmed DesignX template choices and summarize recurring visual preferences by design scenario. Use when a user selects a DesignX template or classify-design-figure needs preference evidence for a new brief.
 ---
 
 # Summarize Design Preferences

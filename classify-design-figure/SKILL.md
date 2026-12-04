@@ -1,5 +1,5 @@
 ---
-name: classify-design-figurev2
+name: classify-design-figure
 description: Search the DesignX catalog and present 10 ranked templates with one best recommendation. Select 6 solely by the current brief and 4 using confirmed history when enough suitable matches exist. Wait for the user to explicitly select a template before generating or recording a choice. Also classify and archive design references, processing multi-template additions sequentially with a fresh subagent per template.
 ---
 
