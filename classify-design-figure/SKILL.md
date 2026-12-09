@@ -1,6 +1,6 @@
 ---
 name: classify-design-figure
-description: Search the DesignX catalog and present 10 ranked templates with one best recommendation. Select 6 solely by the current brief and 4 using confirmed history when enough suitable matches exist. Wait for the user to explicitly select a template before generating or recording a choice. Also classify and archive design references, processing multi-template additions sequentially with a fresh subagent per template.
+description: Search the DesignX catalog and present 10 ranked templates with one best recommendation. Select 6 solely by the current brief and 4 using confirmed history when enough suitable matches exist. Wait for the user to explicitly select a template before generating or recording a choice. Handle local DesignX additions (including dx add) by classifying and archiving references or prepared templates. Process multi-template additions sequentially with a fresh subagent per template.
 ---
 
 # Classify, Archive, and Select Design Templates
@@ -23,12 +23,12 @@ Keep Domain broad and stable; put the concrete product, object, holiday, researc
 
 ## Paths
 
-**Keep DesignX data in the checkout that owns this Skill.** Locate the original `classify-design-figure/SKILL.md` in the selected checkout and derive `DESIGNX_ROOT` from the parent of its `classify-design-figure/` directory, on the host where the checkout resides. Always use the paths below for the checkout's cache, archives, and preference reads and writes, including when a task supplies another working or storage directory. A different DesignX checkout establishes a different root. A copied Skill, alternate source catalog, or inherited environment variable leaves the root and those destinations fixed.
+**Keep DesignX data in the checkout that owns this Skill.** Locate the original `classify-design-figure/SKILL.md` in the selected checkout and derive `DESIGNX_ROOT` from the parent of its `classify-design-figure/` directory, on the host where the checkout resides. Use the paths below for the checkout's cache, default archive, and preference reads and writes. Use an explicitly designated author library as the destination for a local addition. A different DesignX checkout establishes a different root. A copied Skill, alternate source catalog, or inherited environment variable leaves the root and those destinations fixed.
 
 - Default retrieval: use the local `catalog.json` and a matching sibling `search-index.sqlite3` when available. Follow [Retrieve](#retrieve) for Hugging Face fallback.
 - Hugging Face retrieval cache: `$DESIGNX_ROOT/.designx-cache/<full-commit>/`. Keep the downloaded `catalog.json`, `search-index.sqlite3`, and verified extracted `items/` here. Use `bundles/` to stage ZIPs temporarily.
 - Template Skills: resolve existing template paths against their source catalog. Put any downloaded template assets in the checkout's retrieval cache.
-- Archive and maintenance library: `DESIGNX_ROOT`, with `catalog.json` and `items/` at its root.
+- Archive and maintenance library: default to `DESIGNX_ROOT`. For a local addition, set `library` to the explicitly designated author library or this default. Its root owns the catalog, local templates, and any active index and operation log. A new author library can start from the [source and catalog rules](../DX-command/designx-dataset-release/references/protocol.md#source-and-catalog).
 - Use `rewrite-reverse-image-prompt/SKILL.md` to create a new template's `SKILL.en.md`.
 - Preference Skill: `summarize-design-preferences/`. Refer to its absolute path as `PREFERENCE_SKILL_DIR`.
 - Preference database: set `PREFERENCE_DB="$DESIGNX_ROOT/.designx-state/preferences.sqlite3"` for each preference read and write in this workflow. Keep this file private and out of Git commits and dataset releases.
@@ -117,8 +117,8 @@ Do not replace arrays with nested objects or add wrapper keys. `_meta` is the on
 
 When the user asks to add multiple templates in one request, queue the templates in the supplied order. Use the template boundaries in [Prepare input](#prepare-input). A coherent folder or multipage set goes to one subagent unless the user asks to split it.
 
-1. Start a fresh subagent with a clean context for the first template. Give it only that template's source paths and evidence, the absolute path to this Skill, `DESIGNX_ROOT`, and a separate staging directory. The parent agent manages the queue and gathers results.
-2. Have each subagent follow [Prepare input](#prepare-input) and the single-template steps under [Archive and maintain](#archive-and-maintain). It checks for duplicates, classifies new templates, prepares the English Skill, archives the template, and verifies the result. Use [Python plot archival mode](#python-plot-archival-mode) when applicable. The subagent returns the archived or existing Skill path, or the failure and any library changes.
+1. Start a fresh subagent with a clean context for the first template. Give it only that template's source paths and evidence, the absolute path to this Skill, `DESIGNX_ROOT`, the selected library, and a separate staging directory. The parent agent manages the queue and gathers results.
+2. Have each subagent follow [Prepare input](#prepare-input) and the single-template steps under [Archive and maintain](#archive-and-maintain). It checks for duplicates, classifies new templates, prepares the English Skill, archives the template, and verifies the result. Use [Python plot archival mode](#python-plot-archival-mode) when applicable. The subagent returns the archive status and Skill path, or the failure and any library changes. The parent completes the shared index and operation log steps once for the applied batch.
 3. Wait for the subagent to finish and its outcome to be verified before starting a fresh subagent for the next template. Keep at most one template subagent active and assign each subagent only one template. After an item-specific failure, confirm the library is consistent before continuing. Pause the queue if the library state is uncertain or subagent execution is unavailable, and report which templates are still pending.
 4. Report each template's outcome in queue order, with its Skill path or the reason it failed.
 
@@ -139,15 +139,24 @@ When the user asks to add multiple templates in one request, queue the templates
 
 ## Archive and maintain
 
-Run these commands from this Skill directory.
+Run these commands from this Skill directory with `library` set to the archive destination above. For a prepared template, reuse its verified `SKILL.en.md` and ordered reference assets, and check its classification against the destination vocabulary. If its ID already appears in the catalog but its metadata is remote, compare the full ordered-image digest at its pinned source. Reuse an identical entry and resolve a shortened ID collision before writing.
 
 1. Create candidate JSON matching [references/archive-schema.md](references/archive-schema.md).
 2. Provide `vocabulary_decisions` for all seven hierarchy labels and detailed tags.
-3. Complete [Create `SKILL.en.md` for a new image template](#create-skillenmd-for-a-new-image-template), then pass the resulting file to the archiver with the images.
+3. Use the verified English Skill from a prepared template, or [create `SKILL.en.md` for a new image template](#create-skillenmd-for-a-new-image-template). Pass it to the archiver with the images.
 
-   `python3 scripts/archive_template.py --asset <input-file-or-folder> --record <candidate.json> --english-skill <path-to-SKILL.en.md> --library "$DESIGNX_ROOT"`
+   `python3 scripts/archive_template.py --asset <input-file-or-folder> --record <candidate.json> --english-skill <path-to-SKILL.en.md> --library "$library"`
 
 4. Verify that the template contains a readable `SKILL.en.md` next to `metadata.json` and that every `reference_assets` entry resolves under the sole `assets/` directory. Verify metadata schema `1.2`, catalog schema `5.0`, a single catalog entry for the path, and at most 10 template paths at its leaf.
+5. After the single template or batch is archived, hold the library’s `.archive.lock` while reconciling the following records with the current catalog. Update any active `search-index.sqlite3`. Retain the inherited rows, add search documents from the new metadata, and update `header.catalog_sha256` to the hash of the final catalog bytes in the same SQLite transaction. Verify that the indexed paths match the catalog leaves. [Index format](../DX-command/designx-dataset-release/references/file-formats.md)
+6. In a tracked author library, record the applied batch in `operations.json`. Use entries of the form `{"op":"add","item_id":"<template-id>","path":"<skill_path>"}` for newly created templates. Reuse a duplicate’s existing entry. On an interrupted run, reconcile the catalog, index and log with the previously applied additions before appending. Preserve existing author history. For a new tracked log, set its `base` to the pinned source catalog and initialize an empty `operations` array. When creating a workspace from the public DesignX source, initialize it with that source’s pinned catalog and index. [Operation format](../DX-command/designx-dataset-release/references/protocol.md#record-format)
+
+   ```bash
+   python3 ../DX-command/designx-dataset-release/scripts/operations.py \
+     --input "$library/operations.json" --entries "$entries_file" --output "$staged_log"
+   ```
+
+   Pass all additions applied together in one JSON array so they share a round and UTC operation time. The helper gives each new addition a stable UUID `event_id`. Keep it for retries. The first personal push records `published_at` separately. Use `--at` for a known effective time. Verify the staged log and replace the local log against the same source state. Report created or reused template IDs and their local paths.
 
 Templates with English assessment summaries can be evaluated and recommended for review. Their metadata sets `generation_ready` to `false` until full English design instructions are available.
 

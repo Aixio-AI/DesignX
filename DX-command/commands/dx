@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+import argparse
+from importlib import import_module
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from clone.clone_records import configure_clone
+from fork.fork_records import configure_fork
+from pull.pull_records import configure_pull
+from push.push_package import configure_push
+
+
+def main():
+    parser = argparse.ArgumentParser(prog='dx', description='DesignX local commands')
+    commands = parser.add_subparsers(dest='command', required=True)
+    clone = commands.add_parser('clone', help='Download a catalog and index and initialize the local author log')
+    configure_clone(clone)
+    fork = commands.add_parser('fork', help='Seed a personal Dataset with the official catalog and index')
+    configure_fork(fork)
+    upstream = commands.add_parser('sync-upstream', help='Merge the official catalog and index into your personal Dataset')
+    import_module('sync-upstream.sync_records').configure_sync_upstream(upstream)
+    local = commands.add_parser('sync-local', help='Merge the official catalog and index into the local workspace')
+    import_module('sync-local.sync_records').configure_sync_local(local)
+    pull = commands.add_parser('pull', help='Merge the three personal Dataset records into this workspace')
+    configure_pull(pull)
+    push = commands.add_parser('push', help='Publish template bundles, previews and records to your personal Dataset')
+    configure_push(push)
+    args = parser.parse_args()
+    args.handler(args)
+
+
+if __name__ == '__main__':
+    main()

@@ -9,6 +9,8 @@ Use the current brief's canonical Type, Scenario, and Purpose from the catalog u
 
 Set `PREFERENCE_DB` to the absolute path of `.designx-state/preferences.sqlite3` under the DesignX library root, or reuse that path from the calling Skill.
 
+If the request also changes the author library and writes its `operations.json`, use the `designx-dataset-release` Skill for that change. Number applied batches consecutively from 1 within each log. Every entry in a batch shares that integer `round` and records a UTC `timestamp`. A retry preserves the batch's round. [DesignX operation format](../DX-command/designx-dataset-release/references/file-formats.md#operationsjson)
+
 ## Record a confirmed choice
 
 1. Resolve the user's explicit choice to the exact catalog-relative template path and the catalog's absolute parent directory. For numbered replies, use both values saved with the corresponding recommendation list. For a direct choice, locate the exact template in the library identified by the user or path. If the choice is ambiguous, clarify it before recording.

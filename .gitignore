@@ -1,0 +1,24 @@
+# Template library and Dataset exports
+/items/
+/catalog.json
+/operations.json
+/search-index.sqlite3
+/bundles/
+/previews/
+/browse/
+
+# Local DesignX state and archive staging
+/.designx/
+/.designx-state/
+/.designx-cache/
+/.archive.lock
+/.archive-*/
+/.taxonomy-migrations/
+
+# Local development
+/.venv/
+/.env
+/.env.*
+!/.env.example
+__pycache__/
+.DS_Store

@@ -36,7 +36,7 @@ def parse_source(source):
 def download_record(repo_id, revision, record):
     try:
         from huggingface_hub import HfApi, hf_hub_download
-        from huggingface_hub.errors import HfHubHTTPError, RemoteEntryNotFoundError
+        from huggingface_hub.errors import EntryNotFoundError, HfHubHTTPError, LocalEntryNotFoundError
     except ImportError as error:
         raise ValueError('Install huggingface_hub to fetch a catalog from the Hub.') from error
 
@@ -45,7 +45,9 @@ def download_record(repo_id, revision, record):
         if not info.sha or not re.fullmatch(r'[0-9a-f]{40}', info.sha):
             raise ValueError(f'Could not resolve a commit for Dataset {repo_id}.')
         path = hf_hub_download(repo_id, filename=record, revision=info.sha, repo_type='dataset', endpoint=HUB)
-    except RemoteEntryNotFoundError as error:
+    except LocalEntryNotFoundError as error:
+        raise ValueError(f'Could not download {record} from Dataset {repo_id}.') from error
+    except EntryNotFoundError as error:
         raise ValueError(f'Dataset {repo_id} has no {record}. Supply the existing record path with --record.') from error
     except HfHubHTTPError as error:
         status = getattr(error.response, 'status_code', 'unknown')

@@ -5,7 +5,7 @@ An author maintains their own catalog and operation document. If they choose to 
 ## Read the operation document
 
 1. Open the author link. Resolve a moving branch or tag to its full commit SHA and use that revision for the review. Keep the revision used for a preview when applying the maintainer's selection.
-2. Use the document named by the author when available. Otherwise look for an operation document or changelog in the linked folder and then at the Dataset root. Examples are `operations.md`, `operations.jsonl`, and `.designx/operations.jsonl`. Use the author's existing format when the intended operations and targets are clear. If more than one document could apply, identify the ambiguity.
+2. Use the document named by the author when available. Otherwise check for `operations.json` in the linked folder and then at the Dataset root. Existing authors may use `operations.md`, `operations.jsonl`, or `.designx/operations.jsonl`. Use their recorded format when the intended operations and targets are clear. If more than one document could apply, identify the ambiguity. [Operation format](file-formats.md#operationsjson)
 3. Review each operation against the current official release. For an addition, locate the original template entry and its assets at the reviewed revision. Verify provenance, license, ordered image files, and duplicates. For a deletion, resolve the exact official item, compare it with the relevant baseline, and flag a conflict if the target has changed. Show proposed additions, deletions, and conflicts before applying the selected changes.
 
 For a submission review, fetch the operation document and the exact assets needed to review or apply the selected changes. The workspace's local-library choice applies to its selected library. [Template access modes](protocol.md#template-access)
@@ -22,9 +22,11 @@ Use individual image hashes to find exact image duplicates. Use the full asset d
 
 Stage only the selected operations. Preserve the source repository, source item, reviewed commit, and license for each addition. If a proposed add matches an existing item ID, distinguish an already present asset from a prefix conflict. When removing an item, remove a shared file only after checking the remaining index references.
 
-Read the current official release from `.designx/latest.json` and confirm it still agrees with the reviewed state. Write the selected asset changes, `items/metadata.jsonl`, and `.designx/operations.jsonl` in a guarded commit using the expected parent. Follow the [release protocol](protocol.md#publishing-a-release) to verify and publish the result. When requested, reply with the applied operations, any conflicts, and the official version and SHA.
+For the official bundle Dataset, follow the merge Skill to publish the guarded asset and index commit. After verifying that commit, record the applied entries and the maintainer’s chosen effective merge instant in the private review store. [Bundle merge workflow](../../review-designx-submission/SKILL.md#apply-an-authorized-merge)
 
-The applied log records the stable event ID, item ID, action, complete before and after rows, image hashes, publication version, and source provenance. A prior event with the same content is already applied. A repeated event ID with changed content requires a new review. Replay the applied log from the known initial inventory to verify the current index.
+For a separate destination using the formal release ledger, read its current release from `.designx/latest.json` and confirm it agrees with the reviewed state. Include the selected asset changes, `items/metadata.jsonl`, and `.designx/operations.jsonl` in a guarded commit. If the destination also uses root `operations.json`, append the matching applied entries in that same commit. Follow the release protocol to verify and publish the result. When requested, reply with the applied operations, any conflicts, and the official version and SHA. [Release protocol](protocol.md#publishing-a-release)
+
+The formal applied log records the stable event ID, item ID, action, complete before and after rows, image hashes, publication version, source provenance, and each new event's UTC `timestamp`. Use the same maintainer-selected effective instant as the root operation log for the same change. A prior event with the same content is already applied. A repeated event ID with changed content requires a new review. Replay the applied log from the known initial inventory to verify the current index.
 
 ## Optional maintainer tools
 

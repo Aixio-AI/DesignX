@@ -1,0 +1,30 @@
+---
+name: push
+description: Use for dx push or a request to publish DesignX template ZIPs, WebP previews, browse indexes, and workspace records to the contributor's personal Hugging Face Dataset.
+---
+
+# dx push
+
+Publish an archived DesignX workspace or a prepared template package to the contributor’s personal Dataset. A bare `./dx push` uses the checkout containing the launcher. Pass a different directory as a positional path or with `--directory`. The default destination is the configured personal Dataset or `<signed-in-user>/DesignX-dev`.
+
+```bash
+./dx push
+./dx push --directory ./workspace --repo alice/DesignX-dev
+./dx push "$staging_dir" --repo "$author_repo" --expected-parent "$personal_sha"
+```
+
+## Prepare the package
+
+Use the requested local workspace as the source when it has valid `catalog.json`, `search-index.sqlite3`, and `operations.json`. For archived templates, packaging uses the existing records and template files. Initialize records from a source only for a requested setup or when building a library that lacks the required records.
+
+1. Check the contributor’s account with `hf auth whoami`. When needed, have the contributor sign in on this host with `hf auth login` and keep the token in the CLI session. For a missing personal Dataset, `dx push` creates the destination and publishes the complete local workspace package to it. Ask before saving the destination for reuse. With permission, save only the repo ID and optional folder in the workspace’s `.designx/huggingface/repo.json`.
+2. Pass an archived workspace to package its templates automatically. If the user provided raw files, archive them with the local archive command first. For a prepared or scoped submission package, follow the Dataset format. [Archive a template](../references/dx-commands.md#dx-add-template) · [Dataset format](references/dataset-format.md)
+3. For an existing personal Dataset with updates, reconcile the workspace using [dx pull](../pull/SKILL.md). Add each new template once by template ID to the merged `catalog.json`, and include its matching search document in `search-index.sqlite3`. Publish the resulting records, `operations.json`, each new template’s ZIP and WebP preview, and all three browse indexes in the same commit. Verify that the published index covers every catalog path. Reuse verified assets for existing browse rows. Keep inherited entries and their pinned sources in the catalog so their assets remain retrievable. Retain the existing Dataset card. For a scoped `dx submit` batch, prepare a self-contained package with its own browse indexes and review records.
+
+## Publish and verify
+
+When preparing a package based on existing destination records, pass the full commit SHA with `--expected-parent`. For a scoped submission, pass the destination’s relative folder with `--path`. Use `--prior-folder` for a known earlier publication folder when recovering the first publication time of existing events. The option can be repeated.
+
+The command checks the signed-in owner, prepares the operation log, and publishes against the pinned parent. It preserves verified event IDs and their original operation and first publication times. After a concurrent change, reconcile the package against the latest personal revision before retrying. After a timeout, check whether the package already reached the personal Dataset. Return the verified commit URL with the destination folder when applicable. Use [dx submit](../submit/SKILL.md) when the author asks to open an official Discussion.
+
+For an explicitly requested Git publication, run the ledger preparation on the staging copy before committing. [Git ledger preparation](references/dataset-format.md#prepare-the-operation-log-for-git) · [Git commit and push](../../designx-dataset-release/references/hugging-face-git.md#stage-commit-and-push)

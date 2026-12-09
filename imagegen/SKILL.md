@@ -7,6 +7,8 @@ description: "Generate or edit raster images when the task benefits from AI-crea
 
 Generates or edits images for the current project (for example website assets, game assets, UI mockups, product mockups, wireframes, logo design, photorealistic images, or infographics).
 
+When the user also asks to add the generated result to a DesignX library, pass it to [classify-design-figure](../classify-design-figure/SKILL.md#archive-and-maintain) for local archiving and operation logging.
+
 ## Top-level modes and rules
 
 This skill has exactly two top-level modes:

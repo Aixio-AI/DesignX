@@ -7,6 +7,8 @@ description: Turn reference images into standalone T2I prompts with substantiall
 
 Create a standalone T2I specification that preserves what each image communicates, substantially rewrites its visible messages, and improves its visual execution. Default to moderate, purposeful refinement within the source's recognizable art direction.
 
+When called during archival, return the prepared prompt to the calling workflow. If a standalone prompt-writing request also includes archiving, pass the finished template to [classify-design-figure](../classify-design-figure/SKILL.md#archive-and-maintain) for local archiving and operation logging.
+
 ## Required invariants
 
 Preserve all of the following unless the user explicitly changes them:
