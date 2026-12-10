@@ -1,4 +1,4 @@
 interface:
   display_name: "Design Template Librarian v2"
-  short_description: "Recommend 10 templates and highlight the best"
-  default_prompt: "Use $classify-design-figure to recommend 10 templates for my brief, using any relevant visual preferences, and explain the strongest recommendation."
+  short_description: "Search the full catalog and rank templates by fit"
+  default_prompt: "Use $classify-design-figure to search the full catalog and recommend up to 10 templates for my brief, reusing downloaded files and fetching missing files as needed."

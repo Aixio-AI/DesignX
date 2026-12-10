@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render an offline DesignX submission review, or verify its exported selection."""
+"""Open a private DesignX review page or validate a review selection."""
 
 import argparse
 import base64
@@ -7,6 +7,10 @@ import html
 import json
 import re
 from pathlib import Path, PurePosixPath
+from string import Template
+
+
+ASSETS = Path(__file__).resolve().parent.parent / "assets"
 
 
 def read_json(path):
@@ -149,140 +153,79 @@ def render_template(template, root):
 </article>'''
 
 
-def write_gallery(manifest, root, output):
+def render_gallery(manifest, root, *, autosave=False):
     discussion = html.escape(manifest["discussion_url"], quote=True)
     revision = manifest["source_revision"]
     cards = "\n".join(render_template(template, root) for template in manifest["templates"])
     if not cards:
         cards = "<p>这次投稿没有待审的新增模板。</p>"
-    output.write_text(f'''<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>DesignX 投稿审核</title><style>{STYLE}</style></head>
-<body data-discussion="{discussion}" data-revision="{revision}">
-<main>
-  <header><h1>DesignX 投稿审核</h1>
-    <p class="origin">{discussion}<br><code>{revision}</code></p>
-    <p>点击图片查看原图。每组模板可标记接受或拒绝，理由可以留空。完成后导出审核结果。</p>
-    <div class="actions"><output aria-live="polite"></output>
-      <button type="button" id="export">导出审核结果</button></div>
-  </header>
-  <section class="cards" aria-label="待审模板">{cards}</section>
-</main>
-<dialog id="preview" aria-label="参考原图"><button type="button">关闭</button><img alt=""></dialog>
-<script>{SCRIPT}</script></body></html>
-''', encoding="utf-8")
+    connection_policy = " connect-src 'self';" if autosave else ""
+    instructions = (
+        "审核决定会自动保存在本机。选好后，等页面显示已保存，再在聊天里回复「继续」「continue」或你所用语言的对应表达。"
+        if autosave else "点击图片查看原图。可逐项审核，也可选择「全部通过」后再调整。完成后导出审核结果。"
+    )
+    save_status = (
+        '<p id="save-status" role="status">正在读取已保存的审核决定…</p>'
+        '<button type="button" id="retry-save" hidden>重试保存</button>'
+        if autosave else ""
+    )
+    layout = Template((ASSETS / "review.html").read_text(encoding="utf-8"))
+    return layout.substitute(
+        cards=cards,
+        connection_policy=connection_policy,
+        discussion=discussion,
+        instructions=instructions,
+        revision=revision,
+        save_status=save_status,
+        styles=(ASSETS / "review.css").read_text(encoding="utf-8"),
+        script=(ASSETS / "review.js").read_text(encoding="utf-8"),
+    )
 
 
-STYLE = """
-:root { color-scheme: light; font: 16px/1.55 system-ui, sans-serif; color: #18251f; background: #f5f7f4; }
-* { box-sizing: border-box; }
-body { margin: 0; }
-main { width: min(1220px, calc(100% - 32px)); margin: 36px auto 64px; }
-h1 { margin: 0 0 6px; font-size: clamp(1.7rem, 4vw, 2.4rem); }
-h2 { margin: 0 0 3px; font-size: 1.17rem; line-height: 1.3; }
-p { margin: 8px 0; }
-button, label, select, textarea { font: inherit; }
-.origin, .facets, code, .page span { color: #526158; }
-.origin, .facets, code { overflow-wrap: anywhere; }
-.origin { font-size: .875rem; }
-.actions { display: flex; gap: 12px; align-items: center; margin: 18px 0 24px; }
-#export, dialog button { border: 0; border-radius: 8px; padding: 8px 14px; background: #164936; color: white; cursor: pointer; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 365px), 1fr)); gap: 16px; align-items: start; }
-article { min-width: 0; padding: 16px; background: white; border: 1px solid #dce5de; border-radius: 13px; }
-.card-header { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
-.decision { display: grid; gap: 4px; flex: none; font-size: .875rem; }
-.decision select, .reason textarea { border: 1px solid #b7c8bc; border-radius: 6px; padding: 5px 7px; color: inherit; background: white; }
-.reason:not([hidden]) { display: grid; gap: 4px; margin-top: 12px; font-size: .875rem; }
-.reason textarea { width: 100%; resize: vertical; }
-.issue { padding: 7px 9px; background: #f9eee1; border-radius: 7px; }
-.facets { font-size: .9rem; }
-.pages { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
-.page { padding: 0; display: grid; gap: 4px; border: 1px solid #e0e6e1; border-radius: 8px; overflow: hidden; background: #f5f7f4; cursor: zoom-in; }
-.page img { display: block; width: 100%; height: 190px; object-fit: contain; }
-.page span { padding: 0 4px 4px; font-size: .83rem; }
-:focus-visible { outline: 3px solid #278562; outline-offset: 3px; }
-dialog { max-width: calc(100% - 20px); max-height: calc(100% - 20px); border: 0; border-radius: 9px; padding: 10px; }
-dialog::backdrop { background: #13241bcc; }
-dialog button { display: block; margin-left: auto; margin-bottom: 8px; }
-dialog img { display: block; max-width: calc(100vw - 45px); max-height: calc(100vh - 85px); object-fit: contain; }
-"""
-
-
-SCRIPT = """
-const controls = Array.from(document.querySelectorAll('select[data-template-id]'), select => {
-  const reason = select.closest('article').querySelector('.reason');
-  return {select, reason, input: reason.querySelector('textarea')};
-});
-const count = document.querySelector('output');
-function updateCount() {
-  const accepted = controls.filter(({select}) => select.value === 'accepted').length;
-  const rejected = controls.filter(({select}) => select.value === 'rejected').length;
-  count.textContent = `接受 ${accepted} 项 · 拒绝 ${rejected} 项 · 未审核 ${controls.length - accepted - rejected} 项`;
-}
-for (const {select, reason, input} of controls) {
-  select.value = '';
-  input.value = '';
-  select.addEventListener('change', () => {
-    reason.hidden = !select.value;
-    updateCount();
-  });
-}
-updateCount();
-document.getElementById('export').addEventListener('click', () => {
-  const selection = {
-    discussion_url: document.body.dataset.discussion,
-    source_revision: document.body.dataset.revision,
-    selected_ids: [],
-    rejected_ids: []
-  };
-  const reasons = {};
-  for (const {select, input} of controls) {
-    if (!select.value) continue;
-    const id = select.dataset.templateId;
-    const ids = select.value === 'accepted' ? selection.selected_ids : selection.rejected_ids;
-    ids.push(id);
-    const reason = input.value.trim();
-    if (reason) reasons[id] = reason;
-  }
-  if (Object.keys(reasons).length) selection.reasons = reasons;
-  const blob = new Blob([JSON.stringify(selection, null, 2) + '\\n'], {type: 'application/json'});
-  const href = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = href;
-  link.download = `designx-review-${selection.source_revision.slice(0, 12)}.json`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(href), 1000);
-});
-const dialog = document.getElementById('preview');
-const fullImage = dialog.querySelector('img');
-for (const button of document.querySelectorAll('.page')) {
-  button.addEventListener('click', () => {
-    const image = button.querySelector('img');
-    fullImage.src = image.src;
-    fullImage.alt = image.alt;
-    dialog.showModal();
-  });
-}
-dialog.querySelector('button').addEventListener('click', () => dialog.close());
-"""
+def write_gallery(manifest, root, output):
+    output.write_text(render_gallery(manifest, root), encoding="utf-8")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
-    mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--output", type=Path, help="Render an offline HTML review page.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--output", type=Path, help="Render a static HTML page for offline export.")
     mode.add_argument("--selection", type=Path, help="Verify an exported review selection.")
+    mode.add_argument("--start", dest="review_action", action="store_const", const="start",
+                      help="Start or reuse the private autosaving review page (default).")
+    mode.add_argument("--saved", dest="review_action", action="store_const", const="saved",
+                      help="Verify and read locally saved review choices.")
+    mode.add_argument("--status", dest="review_action", action="store_const", const="status",
+                      help="Check the private review page.")
+    mode.add_argument("--stop", dest="review_action", action="store_const", const="stop",
+                      help="Stop the private review page.")
+    mode.add_argument("--serve", dest="review_action", action="store_const", const="serve", help=argparse.SUPPRESS)
+    parser.set_defaults(review_action="start")
     args = parser.parse_args()
     try:
         manifest = read_manifest(args.manifest)
         if args.output is not None:
             write_gallery(manifest, args.manifest.resolve().parent, args.output)
-        else:
+            return
+        if args.selection is not None:
             result = validate_selection(manifest, read_json(args.selection))
-            print(json.dumps(result, ensure_ascii=False, indent=2))
+        else:
+            from review_session import ReviewSession
+
+            session = ReviewSession(args.manifest.resolve(), manifest, validate_selection)
+            if args.review_action == "serve":
+                session.serve(render_gallery(manifest, session.root, autosave=True))
+                return
+            if args.review_action == "start":
+                result = session.start(Path(__file__).resolve())
+            elif args.review_action == "stop":
+                result = session.stop()
+            elif args.review_action == "saved":
+                result = session.saved()
+            else:
+                result = session.status()
+        print(json.dumps(result, ensure_ascii=False, indent=2))
     except (OSError, ValueError, RuntimeError) as error:
         parser.error(str(error))
 

@@ -1,15 +1,19 @@
 ---
 name: classify-design-figure
-description: Search the DesignX catalog and present 10 ranked templates with one best recommendation. Select 6 solely by the current brief and 4 using confirmed history when enough suitable matches exist. Wait for the user to explicitly select a template before generating or recording a choice. Handle local DesignX additions (including dx add) by classifying and archiving references or prepared templates. Process multi-template additions sequentially with a fresh subagent per template.
+description: Search the complete selected DesignX catalog and rank templates by fit. Reuse downloaded template files and fetch missing files on demand. Recommend up to 10 templates and wait for a selection before generation. Classify and archive references or prepared templates, including dx add.
 ---
 
 # Classify, Archive, and Select Design Templates
 
+## Search scope and local reuse
+
+**Always search the complete selected catalog and rank candidates by fit, regardless of download status. Local-first applies only to retrieving files.** A suitable downloaded template does not end the search. Reuse verified local files for each candidate. Fetch only the missing files needed to assess or use that candidate.
+
 ## Required template selection
 
-**Present 10 ranked recommendations in the conversation, then wait for the user to select a template.** Apply this workflow to each new retrieval request, including a request to generate a design immediately using the library. Provide stable numbers, names and IDs, previews when available, and a brief reason for each recommendation. Mark one best recommendation as a proposal. Finish the recommendation turn by inviting the user to choose.
+**Present up to 10 ranked recommendations in the conversation, then wait for the user to select a template.** Apply this workflow to each new retrieval request, including a request to generate a design immediately using the library. Provide stable numbers, names and IDs, previews when available, and a brief reason for each recommendation. Mark one best recommendation as a proposal. Finish the recommendation turn by inviting the user to choose.
 
-**Use a 60/40 split within the 10 recommendations.** Select 6 based solely on the current brief and lock them before reading preference history. Select 4 distinct options that fit the same brief and also match the user's confirmed selection history. Explain the evidence for each of the 4. If history is unavailable, the user opts out, or fewer than 4 eligible matches remain, fill the open slots from the current-brief ranking and report the actual split.
+**Use a 60/40 split when 10 recommendations are available.** Lock up to 6 options based solely on the current brief before reading preference history. Fill up to 4 remaining slots with distinct options that fit the brief and confirmed history, and explain the evidence for each. Use the current-brief ranking for any remaining slots and report the actual split.
 
 An explicit selection identifies one template, such as “use option 3,” “use your top recommendation” after the list is displayed, or a specific Template Skill ID or path supplied by the user. A request to generate, an instruction to use DesignX, or a request to recommend the best template does not select one. Wait for the explicit selection before calling an image-generation tool, producing a final design, or recording a template choice. When the user has already explicitly named the exact template to use, continue with that template without a new recommendation round.
 
@@ -25,16 +29,15 @@ Keep Domain broad and stable; put the concrete product, object, holiday, researc
 
 **Keep DesignX data in the checkout that owns this Skill.** Locate the original `classify-design-figure/SKILL.md` in the selected checkout and derive `DESIGNX_ROOT` from the parent of its `classify-design-figure/` directory, on the host where the checkout resides. Use the paths below for the checkout's cache, default archive, and preference reads and writes. Use an explicitly designated author library as the destination for a local addition. A different DesignX checkout establishes a different root. A copied Skill, alternate source catalog, or inherited environment variable leaves the root and those destinations fixed.
 
-- Default retrieval: use the local `catalog.json` and a matching sibling `search-index.sqlite3` when available. Follow [Retrieve](#retrieve) for Hugging Face fallback.
-- Hugging Face retrieval cache: `$DESIGNX_ROOT/.designx-cache/<full-commit>/`. Keep the downloaded `catalog.json`, `search-index.sqlite3`, and verified extracted `items/` here. Use `bundles/` to stage ZIPs temporarily.
-- Template Skills: resolve existing template paths against their source catalog. Put any downloaded template assets in the checkout's retrieval cache.
+- Default library records: `$DESIGNX_ROOT/catalog.json`, `$DESIGNX_ROOT/search-index.sqlite3`, and `$DESIGNX_ROOT/operations.json`. Reuse these records when present. Initialize missing records at the checkout root through [Retrieve](#retrieve).
+- Template Skills: resolve default catalog paths under `$DESIGNX_ROOT/items/`. Stage missing ZIPs in `$DESIGNX_ROOT/.designx-cache/<full-commit>/bundles/`. Earlier revision caches can supply verified files for reuse.
 - Archive and maintenance library: default to `DESIGNX_ROOT`. For a local addition, set `library` to the explicitly designated author library or this default. Its root owns the catalog, local templates, and any active index and operation log. A new author library can start from the [source and catalog rules](../DX-command/designx-dataset-release/references/protocol.md#source-and-catalog).
 - Use `rewrite-reverse-image-prompt/SKILL.md` to create a new template's `SKILL.en.md`.
 - Preference Skill: `summarize-design-preferences/`. Refer to its absolute path as `PREFERENCE_SKILL_DIR`.
 - Preference database: set `PREFERENCE_DB="$DESIGNX_ROOT/.designx-state/preferences.sqlite3"` for each preference read and write in this workflow. Keep this file private and out of Git commits and dataset releases.
 - Image generation CLI: `imagegen/scripts/image_gen.py`. Refer to its absolute path as `IMAGEGEN_CLI`.
 
-Another environment may temporarily stage DesignX catalog and template downloads for transfer. Install and verify them in the checkout before using them. If the checkout or a required destination is inaccessible, report the affected step and path. A staging folder never becomes the template cache or preference store.
+Another environment may temporarily stage DesignX files for transfer. Install and verify the library records at the checkout root before starting retrieval. Use the checkout on its own host whenever available.
 
 Resolve these references from this Skill directory:
 
@@ -141,7 +144,7 @@ When the user asks to add multiple templates in one request, queue the templates
 
 Run these commands from this Skill directory with `library` set to the archive destination above. For a prepared template, reuse its verified `SKILL.en.md` and ordered reference assets, and check its classification against the destination vocabulary. If its ID already appears in the catalog but its metadata is remote, compare the full ordered-image digest at its pinned source. Reuse an identical entry and resolve a shortened ID collision before writing.
 
-1. Create candidate JSON matching [references/archive-schema.md](references/archive-schema.md).
+1. For the default library, check the three root records before archiving. Initialize any missing records with [`dx clone`](../DX-command/commands/clone/SKILL.md). Then create candidate JSON matching [references/archive-schema.md](references/archive-schema.md).
 2. Provide `vocabulary_decisions` for all seven hierarchy labels and detailed tags.
 3. Use the verified English Skill from a prepared template, or [create `SKILL.en.md` for a new image template](#create-skillenmd-for-a-new-image-template). Pass it to the archiver with the images.
 
@@ -180,19 +183,7 @@ Use `scripts/rebuild_catalog_facets.py --library "$DESIGNX_ROOT"` to preview a c
 
 ## Retrieve
 
-Choose the catalog once per recommendation list. Honor an explicitly requested catalog as a source while keeping downloads and preference state at the paths above. Otherwise, prefer `DESIGNX_ROOT/catalog.json` and its matching sibling `search-index.sqlite3`. A local catalog with accessible template metadata also supports retrieval without the SQLite index.
-
-**Check the checkout's cache before contacting Hugging Face.** If the library catalog is unavailable, look under `$DESIGNX_ROOT/.designx-cache/` on the library host for a revision with a readable `catalog.json` and a matching `search-index.sqlite3`. Use the full commit recorded with the current recommendation list or supplied for the task when present. Otherwise, select a usable cached revision and take the full commit from its directory name. Search a usable cached pair directly, without querying the latest revision or downloading the pair again. Resolve a revision online only when the required revision cannot be identified locally, no usable cached revision is available for a new search, or the user requests a refresh. For a remotely named library, use its existing connection to inspect the cache on that host.
-
-For a cache miss in the [DesignX Hugging Face Dataset](https://huggingface.co/datasets/xiabs/DesignX), use the `hf` CLI and `HfApi` from `huggingface_hub`. Query `main` only when a new, unpinned revision is needed:
-
-```bash
-HF_REVISION="$(python3 -c 'from huggingface_hub import HfApi; print(HfApi().dataset_info("xiabs/DesignX", revision="main").sha)')"
-```
-
-Set `RETRIEVAL_ROOT="$DESIGNX_ROOT/.designx-cache/$HF_REVISION"` using the selected full commit. Keep the files adjacent and preserve their original bytes so the index can validate the catalog SHA-256. Pass only the missing or invalid filenames to `hf download xiabs/DesignX <files> --repo-type dataset --revision "$HF_REVISION" --local-dir "$RETRIEVAL_ROOT"`. For a catalog and index that disagree, repair and verify the pair against that commit. Before downloading a missing file, reuse an available verified copy from the same commit by transferring it into the checkout. If a network download is necessary and the library host cannot reach Hugging Face, stage the missing files in a connected environment, transfer them into `RETRIEVAL_ROOT`, and verify them there before use. Temporary files in the calling workspace are only for transfer.
-
-Set `CATALOG` to the selected catalog's absolute path and `CATALOG_ROOT` to its parent directory. For Hugging Face fallback, use `$RETRIEVAL_ROOT/catalog.json`. Pass the same `CATALOG` to every retrieval call for the list.
+**Search the selected `catalog.json` with its matching SQLite index.** The catalog covers templates whose files are already downloaded and templates available from their recorded source. Set `CATALOG` to the user-supplied path or default to `$DESIGNX_ROOT/catalog.json`. Use `--catalog` without `--local-only` for ordinary recommendations. Reserve searches limited to downloaded files for an explicit offline or local-files-only request, or as a disclosed fallback when the required catalog cannot be obtained.
 
 ```bash
 python3 scripts/search_catalog.py --catalog "$CATALOG" \
@@ -202,26 +193,21 @@ python3 scripts/search_catalog.py --catalog "$CATALOG" \
   --query "feature comparison" --limit 20
 ```
 
-Use relevant Type and Scenario as early filters on a large catalog. The search script uses a sibling `search-index.sqlite3` when it matches the selected catalog. Repeat `--visual-style` or `--color-palette` for OR matching. Omit filters to search descendants. A broad Subject filter also matches refined Subject children recorded under that family.
+Use relevant Type and Scenario filters, then broaden to related labels if the first pass misses plausible candidates. Repeat `--visual-style` or `--color-palette` for OR matching. A broad Subject filter also matches refined Subject children recorded under that family.
 
-For candidates in the comparison batch and any explicitly selected template, first reuse complete extracted folders, including `SKILL.en.md`, `metadata.json`, and the ordered reference assets. For each incomplete or missing folder, use a valid ZIP already in `RETRIEVAL_ROOT/bundles/` when available. Gather the remaining ZIP paths (`bundles/<template-id>.zip`) into the `BUNDLE_FILES` shell array. Run the batch download when the array contains at least one path. For a result from a local catalog, check cached revision catalogs for the same template ID and relative path before resolving a revision online.
+If the default catalog is missing, use [`dx clone`](../DX-command/commands/clone/SKILL.md) to obtain verified library records. If the default catalog has no usable candidate, search the applicable Hugging Face dataset's current catalog at a pinned revision in the revision cache. Keep an explicitly supplied catalog in scope. Use [`dx sync-local`](../DX-command/SyncLocalFromOfficial/SKILL.md) for requested official updates.
 
-```bash
-if ((${#BUNDLE_FILES[@]} > 0)); then
-  hf download xiabs/DesignX "${BUNDLE_FILES[@]}" --repo-type dataset \
-    --revision "$HF_REVISION" --local-dir "$RETRIEVAL_ROOT"
-fi
-```
+**Resolve files after identifying candidates.** For each candidate, look first in the selected library's `items/` tree, then for verified extracted folders and ZIPs in the checkout's `.designx-cache/`. Confirm that `SKILL.en.md`, `metadata.json`, and all ordered `reference_assets` are readable and belong to the requested template. If files needed for review or generation are missing, fetch them from the item's pinned source, honoring any catalog overrides in the [Dataset protocol](../DX-command/designx-dataset-release/references/protocol.md#template-access). Fetch a shortlisted remote candidate even when another candidate is already available locally. For an exact ID or path, resolve that item directly and apply the same file checks and retrieval order.
 
-Check that the ZIP entries belong under the returned `items/<type>/<template-id>/` path. With the downloaded catalog, unpack into `RETRIEVAL_ROOT` so the extracted path resolves relative to `catalog.json`. With a different local catalog, keep a copy of that catalog and unpack the template in `RETRIEVAL_ROOT/local-catalogs/<local-catalog-sha256>/` so each cache has the matching catalog and template paths. Verify the extracted files, including a readable `SKILL.en.md`, valid `metadata.json`, and every ordered `reference_assets` entry. Once verified, delete the corresponding ZIP and its temporary transfer copies. When a complete extracted template already matches a leftover ZIP, delete that ZIP without extracting it again. Reuse the verified extracted folder for preview, preference recording, and generation.
+Stage downloaded ZIPs under `$DESIGNX_ROOT/.designx-cache/<full-commit>/bundles/` and check that each file belongs under the expected `items/<type>/<template-id>/` path. Install verified templates for the default library into the checkout's `items/` tree. For an explicit alternate catalog, reuse assets relative to it or resolve verified assets by their pinned source. Use the directory containing the resolved `items/` tree for preference recording. Remove temporary download ZIPs after validation and installation. Keep the three working library records at the checkout root.
 
-## Recommend 10 ranked templates
+## Recommend ranked templates
 
 Resolve a confirmed option against the numbered list for the current brief. If it could refer to multiple lists or templates, ask which template the user means. For an exact Template Skill path or ID supplied as the desired choice, use the catalog indicated by the path, the request, or the previous recommendation. For a standalone ID without a catalog in context, use the default catalog. Inspect the chosen references and record the confirmed choice as described below.
 
 1. Identify the communication goal, audience, required content and assets, format, aspect ratio, and page count. Map the brief to the catalog's canonical Type, Scenario, and Purpose so later choices can be summarized by context. [Research the brief](#research-the-brief) during recommendation when factual or visual source material affects template fit.
-2. Build one comparison batch of 17 distinct candidates using the catalog and index. Start with `search_catalog.py --limit 20` and select the most relevant results based on the current brief. If there are fewer than 17 plausible candidates, broaden the search once with related labels or a larger limit. Use the available candidates if the broadened search still yields fewer than 17.
-3. Retrieve the comparison batch together using [Retrieve](#retrieve). Reuse extracted folders in the checkout and download the missing ZIPs in one batch for extraction into the checkout's retrieval cache. Read each candidate's `metadata.json` and make a labeled contact sheet from the extracted reference images. For multi-page templates, include representative pages that show the layouts the brief needs. Compare composition, headline area, and space for the actual copy across the sheet. Open individual reference images when details affect the ranking. Resolve each `reference_assets` entry relative to the template's `assets/` folder. For image generation, require a readable `SKILL.en.md` and exclude templates whose metadata sets `generation_ready` to `false` or `rendering_method` to `python`. Use these criteria and save the full reading of the selected `SKILL.en.md` for generation.
+2. Build one comparison batch of up to 17 distinct candidates from the [full catalog search](#retrieve). Start with `search_catalog.py --catalog "$CATALOG" --limit 20`, increasing the limit or broadening labels when more candidates merit review. Shortlist by fit across the catalog, then reuse or fetch each candidate's files for visual review. If a shortlisted candidate's files are unavailable, check the next suitable match and report any retrieval gaps that affect the recommendations.
+3. Read each candidate's `metadata.json` and make a labeled contact sheet from the reference images. For multi-page templates, include representative pages that show the layouts the brief needs. Compare composition, headline area, and space for the actual copy across the sheet. Open individual reference images when details affect the ranking. Resolve each `reference_assets` entry relative to the template's `assets/` folder. For image generation, require a readable `SKILL.en.md` and exclude templates whose metadata sets `generation_ready` to `false` or `rendering_method` to `python`. Save the full reading of the selected `SKILL.en.md` for generation.
 
    - **Layout.** Check the grid, alignment, reading order, focal points, and placement of text and images. Match those roles to the content the user needs to communicate.
    - **Information density.** Check the amount and grouping of information, whitespace, and how easily the design can be scanned at the intended size.
@@ -232,8 +218,8 @@ Resolve a confirmed option against the numbered list for the current brief. If i
    - **Aesthetic quality.** Assess the composition as a whole. Look for balanced proportions, deliberate focal points, a coherent rhythm, and consistent treatment of spacing, color, type, and images. Judge whether the reference's visual appeal can carry over to the user's content.
    - **Functional fit.** Assess whether the intended audience can find the key information, understand relationships, and take the intended action. Check the relevant tasks in the actual medium, such as recognizing event details on a poster, comparing values on a slide, or locating the primary control in an interface.
 
-4. Rank the comparison batch from the contact sheet and metadata using only the current brief. Put templates that satisfy the requirements first and rank by category and subject fit, functional fit, aesthetic quality, and adaptation effort. Identify which templates are full matches and lock the first 6 distinct recommendations before reading any preference summary.
-5. Choose the remaining 4 recommendations from the same comparison batch using the preference workflow below. Fill gaps with the next best verified matches for the brief. Present the 10 recommendations in ranked order and label the recommendation previews with the corresponding numbers. For each entry, give its name, path or ID, and a reason grounded in the reference. Label its basis as current brief only or current brief plus confirmed preferences. For a near match, identify its gap and required adaptation. Mark the first entry as the **best recommendation** and explain its aesthetic quality and functional fit. If the comparison batch yields fewer than 10 eligible templates after screening, show the verified options and explain the shortfall.
+4. Rank the comparison batch from the contact sheet and metadata using only the current brief. Put templates that satisfy the requirements first and rank by category and subject fit, functional fit, aesthetic quality, and adaptation effort. Identify full matches and lock up to 6 distinct recommendations before reading any preference summary.
+5. Choose up to 4 additional recommendations from the same comparison batch using the preference workflow below. Fill gaps with the next best verified matches for the brief. Present up to 10 recommendations in ranked order and label the previews with the corresponding numbers. Give each entry's name, path or ID, reason, and recommendation basis. For a near match, identify its gap and required adaptation. Mark the first entry as the **best recommendation** and explain its aesthetic quality and functional fit. If review yields fewer than 10 suitable options, show those options.
 6. End the recommendation turn and wait for the user to choose. After an explicit choice, invoke the preference Skill to update the store. If generation was requested, adapt the chosen template to the brief and follow [GPT-image-only generation](#gpt-image-only-generation).
 
 For a multi-page deliverable, judge coverage across the planned pages when choosing one template. Choose each output page's layout from the selected template's `SKILL.en.md`.
@@ -255,13 +241,15 @@ The composer preserves the first 6 current-brief choices and uses the next 4 slo
 
 ### Update memory after the user chooses
 
-Keep the catalog path, its parent directory, the Hugging Face revision when used, the numbered result-to-path mapping, brief context, and verified visual traits with the recommendation turn. Use the current request turn ID or generate one UUID for the list so later replies such as “use option 3” refer to a stable selection event. When the user makes a confirmed choice, load `SKILL.md` in `PREFERENCE_SKILL_DIR` and run its record command on the library host. Pass `--db "$PREFERENCE_DB"` and use `--library` for the folder containing the selected catalog and resolved template. Pass the catalog-relative template path and saved observations before proceeding with any requested generation. A best recommendation is the agent's proposal until the user confirms it.
+Keep the library path, catalog path and Hugging Face revision when used, the numbered result-to-path mapping, brief context, and verified visual traits with the recommendation turn. Use the current request turn ID or generate one UUID for the list so later replies such as “use option 3” refer to a stable selection event. When the user makes a confirmed choice, load `SKILL.md` in `PREFERENCE_SKILL_DIR` and run its record command on the library host. Pass `--db "$PREFERENCE_DB"` and use `--library` for the folder whose `items/` tree contains the resolved template. For the default library this is the checkout root. Pass the library-relative template path and saved observations before proceeding with any requested generation. A best recommendation is the agent's proposal until the user confirms it.
 
 ## Research the brief
 
-When the brief or retrieved Template Skill calls for online research, search for current, relevant facts and use image search when visual sources would help achieve the user's goal. Look for assets such as official logos, press photos, product images, or location photos. Inspect the image on its source page and verify that it depicts the right subject and version. Prefer the organization’s own brand or press materials, the original publisher, or another authoritative source. Keep the source link and follow any applicable usage and attribution terms when incorporating an asset.
+**When the selected `SKILL.en.md` or the brief calls for online research, gather relevant written, visual, and webpage material.** Open relevant source pages and inspect their visible content, including useful captions, galleries, photographs, graphics, and media or brand resources. Use image search when the appearance of a real institution, place, building, person, brand, or product matters to the result. For a university poster, for example, look for campus panoramas, recognizable landmarks, and the current official emblem.
 
-Use the images to verify and describe visual details in the prompt. When the actual image would materially improve fidelity or is meant to appear in the result, supply it as a subject reference or source asset. For example, use an official brand mark to guide the rendering of the logo in a company introduction, and check the result against the source.
+- **Verify each visual reference.** Open its source page and inspect the image itself. Check the subject, location, version, and date where relevant. Prefer official pages, media kits, or original publishers. Keep the source link and follow applicable use and attribution terms.
+- **Carry the visual evidence into generation.** Describe the confirmed identifying features in the prompt. When a verified image materially improves fidelity, pass it to GPT Image as a subject reference using the supported image inputs. State which features each reference should guide, such as a building's silhouette, a landmark's setting, or a logo's proportions and colors. If a useful image cannot be supplied, explain what could be verified and which aspects remain approximate.
+- **Compare the result with the sources.** Check the recognizable features against the verified images before delivery. Correct material mismatches or disclose what remains approximate.
 
 ## GPT-image-only generation
 

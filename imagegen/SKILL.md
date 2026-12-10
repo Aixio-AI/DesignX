@@ -7,6 +7,8 @@ description: "Generate or edit raster images when the task benefits from AI-crea
 
 Generates or edits images for the current project (for example website assets, game assets, UI mockups, product mockups, wireframes, logo design, photorealistic images, or infographics).
 
+For a new design requested with DesignX, complete the [DesignX template retrieval and selection workflow](../skills/designx/SKILL.md#retrieve-a-template-before-generating) before using the generation steps below.
+
 When the user also asks to add the generated result to a DesignX library, pass it to [classify-design-figure](../classify-design-figure/SKILL.md#archive-and-maintain) for local archiving and operation logging.
 
 ## Top-level modes and rules

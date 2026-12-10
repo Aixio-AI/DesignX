@@ -5,9 +5,9 @@ description: Use for dx clone or a request to initialize a local workspace from 
 
 # dx clone
 
-Run `./dx clone` from the DesignX checkout. It downloads `catalog.json` and `search-index.sqlite3` from one commit on `xiabs/DesignX`’s `main` into the checkout root and initializes an empty local `operations.json` based on that commit. For a personal Dataset, it copies all three author records from the selected revision. A public source supports anonymous downloads. Images, previews, and template bundles stay on the Hub.
+Run `./dx clone` to initialize `catalog.json`, `search-index.sqlite3`, and `operations.json` directly in the DesignX checkout root. Repeating the command on a valid workspace reuses those files. When records are missing, reuse a verified pair from an earlier local revision cache if available. Otherwise use one pinned official revision for the missing official files. Create an empty author log with the pinned base only if `./operations.json` is absent. Preserve an existing log byte for byte, including when the catalog or index needs to be restored. For an explicitly selected personal Dataset, restore its own three records from one revision.
 
-Use `--directory` for a different local destination. Use `--source` for a different Dataset ID or a Hub Dataset tree URL that selects a revision or subfolder.
+Use `--directory` for a different local destination. Use `--source` for a different Dataset ID or a Hub Dataset tree URL that selects a revision or subfolder. If the selected source requires sign-in, follow the [Hugging Face access-token login](../SKILL.md#sign-in-to-hugging-face).
 
 ```bash
 ./dx clone

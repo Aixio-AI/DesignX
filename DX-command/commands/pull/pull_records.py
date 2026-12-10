@@ -60,7 +60,8 @@ def selected_source(directory, repo, username=None):
 
 def get_snapshot(source, directory):
     downloads, origin = download_records(source)
-    materialize_records(downloads, origin, directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    materialize_records(downloads, origin, directory, existing={})
     return origin
 
 

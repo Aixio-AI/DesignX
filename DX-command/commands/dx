@@ -14,7 +14,7 @@ from push.push_package import configure_push
 def main():
     parser = argparse.ArgumentParser(prog='dx', description='DesignX local commands')
     commands = parser.add_subparsers(dest='command', required=True)
-    clone = commands.add_parser('clone', help='Download a catalog and index and initialize the local author log')
+    clone = commands.add_parser('clone', help='Reuse or initialize the local catalog, index, and author log')
     configure_clone(clone)
     fork = commands.add_parser('fork', help='Seed a personal Dataset with the official catalog and index')
     configure_fork(fork)

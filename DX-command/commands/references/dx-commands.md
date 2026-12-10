@@ -1,6 +1,6 @@
 # DesignX Template Library Commands
 
-Send these commands to Codex with the DesignX Skill available. Resolve the current project or the workspace named by the user. Track the pinned source, the author's publish destination, and the official Dataset separately. When a workflow needs a source and none is recorded or supplied, use `xiabs/DesignX`. The write destination follows the command and the user's request.
+Send these commands to Codex with the DesignX Skill available. Use the DesignX checkout root as the default library workspace, or the workspace explicitly named by the user. Keep the library's three records together at that workspace root. Track the pinned source, the author's publish destination, and the official Dataset separately. When a workflow needs a source and none is recorded or supplied, use `xiabs/DesignX`. The write destination follows the command and the user's request.
 
 Compare templates by ID. Use the catalog path and metadata to compare classification, the prompt or bundle digest to compare instructions, and the ordered-image digest to compare source images. An unavailable bundle gives an unknown comparison for its contents. Preserve operation history and batch ordering and apply the command's timestamp rules. Use [the published file formats](../../designx-dataset-release/references/file-formats.md) to prepare or validate release files.
 
@@ -24,7 +24,7 @@ Run `./dx sync-upstream` to merge the official catalog and search index into the
 
 ### `dx clone`
 
-Run `./dx clone` to download the official catalog and search index into the DesignX checkout and initialize its local operation log. The historical `base.revision` in `operations.json` identifies the start of the log. The clone revision is recorded in `.designx/catalog-source.json`. [Clone instructions and options](../clone/SKILL.md) · [Template access](../../designx-dataset-release/references/protocol.md#template-access)
+Run `./dx clone` to complete setup at the workspace root. Reuse valid existing `catalog.json`, `search-index.sqlite3`, and `operations.json`. For missing records, use a verified local copy from the required source revision before downloading. Initialize a missing local author log when seeding from the official Dataset. The historical `base.revision` in `operations.json` identifies the start of the log. The clone revision is recorded in `.designx/catalog-source.json`. [Clone instructions and options](../clone/SKILL.md) · [Template access](../../designx-dataset-release/references/protocol.md#template-access)
 
 ### `dx fetch`
 
@@ -70,13 +70,11 @@ Publish the current valid workspace’s template ZIPs, WebP previews, browse ind
 
 Publish all eligible new author templates in one batch, including their ZIPs, previews, browse indexes, and review records. Keep inherited history and unrelated operations out of the review package. Link the verified revision in one official DesignX Discussion. [Submit Skill](../submit/SKILL.md)
 
-### `dx review`
-
-Use [the review Skill](../../review-designx-submission/SKILL.md) to pin the linked author revision, show the maintainer the image checklist, and validate the selected templates one at a time. Repair taxonomy or `SKILL.en.md` when needed and report the results. Report proposed removals separately from the image checklist.
-
 ### `dx merge`
 
-Send `dx merge Discussion #12` in chat to merge that Discussion's approved templates into `xiabs/DesignX`. The merge Skill uses the maintainer review workflow to publish the verified templates, record the verified official merge in the private review store, and close a fully handled Discussion. [Merge Skill](../merge/SKILL.md)
+`dx review <Discussion URL>` and natural-language requests such as `审核一下 <Discussion URL>` are aliases for this workflow.
+
+Send `dx merge <Discussion URL>` in chat to open a private review page for templates absent from official `main` and from the maintainer's prior decisions. Review each template on the page, wait for the choices to save, and reply **继续**, **continue**, or the equivalent in your language in the chat. This confirmation authorizes the merge. DesignX records the decisions, validates each accepted template, and repairs taxonomy or `SKILL.en.md` as needed. It publishes templates that pass validation to `main` in `xiabs/DesignX` and closes the Discussion when all items are handled. Report proposed removals separately from the checklist. [Merge Skill](../merge/SKILL.md)
 
 ### `dx revert`
 
@@ -90,4 +88,4 @@ Verify the selected official revision, including the catalog, indexes and assets
 
 ### `dx search`
 
-Use [classify-design-figure](../../../classify-design-figure/SKILL.md#retrieve) and its search helper with the selected catalog and matching SQLite index. Return matching template IDs and classifications. Fetch previews or reference assets for the requested results according to the workspace's access mode.
+Use the [full catalog search in classify-design-figure](../../../classify-design-figure/SKILL.md#retrieve). Return matching template IDs and classifications regardless of download status. When previews or template files are needed, reuse verified local copies and retrieve missing files from their recorded source.

@@ -5,11 +5,11 @@ description: Route DesignX author requests to the dx commands that synchronize a
 
 # SyncForkFromLocal
 
-Use the checkout containing this Skill. For publishing, first check `catalog.json`, `search-index.sqlite3`, and `operations.json` in the requested workspace. A complete valid workspace goes directly to the personal Dataset workflow below. Use local initialization or an official seed when starting a library without records or when the user explicitly requests that source. For a request that only pulls or pushes the personal Dataset, run the corresponding command.
+Use the checkout containing this Skill as the default workspace. For publishing, first check `catalog.json`, `search-index.sqlite3`, and `operations.json` in the selected workspace root. A complete valid workspace goes directly to the personal Dataset workflow below. For a new library based on a Dataset, use [dx clone](../commands/clone/SKILL.md) to complete missing local records. For a request that only pulls or pushes the personal Dataset, run the corresponding command.
 
 ## Submit an Update to the Main DesignX Library
 
-For “更新到主目录” or “提交到公共目录”, use this order.
+For “更新到主目录” or “提交到公共目录”, use this order. If the contributor needs to sign in for the personal publication or submission, follow the [Hugging Face access-token login](../commands/SKILL.md#sign-in-to-hugging-face).
 
 1. **Choose the personal Dataset.** Reuse a compatible personal Dataset or default to the contributor’s `DesignX-dev`. If an unsuitable Dataset occupies that name, preserve it and choose another personal destination. For a complete local workspace, `dx push` initializes a missing personal destination from those local files and the existing local templates. Use [`dx fork`](../commands/fork/SKILL.md) when the contributor wants a new library seeded from the official Dataset.
 2. **Pull personal updates when the destination exists.** Run [`dx pull`](../commands/pull/SKILL.md) against that Dataset to check for and merge remote changes into the local workspace. Resolve any reported conflicts before publishing. For a missing destination and a valid local workspace, continue directly to the push.

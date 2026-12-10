@@ -7,7 +7,7 @@ description: Use for dx fork or a request to create a personal public Hugging Fa
 
 Use this command to seed a personal library from the official DesignX snapshot. To publish an existing local library with all three valid author records, use [dx push](../push/SKILL.md).
 
-Use the user's Hugging Face CLI session on the host running DesignX. For a missing or expired login, ask the user to run `hf auth login` there and enter a token with write access in the terminal. Keep credentials in the Hugging Face CLI and out of the chat and checkout.
+Use the user's Hugging Face CLI session on the host running DesignX. If sign-in is needed, follow the [Hugging Face access-token login](../SKILL.md#sign-in-to-hugging-face) with permission to create the personal Dataset.
 
 From the DesignX root, run `./dx fork`. The default public Dataset is `<logged-in-user>/DesignX-dev`. If the user supplies another name, use `./dx fork --name <dataset-name>` under the same account.
 

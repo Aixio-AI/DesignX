@@ -15,6 +15,8 @@ When the author log includes other operations, stage a submission subfolder with
 
 ## Publish the submission files
 
+Use the contributor’s authenticated session for uploading files and opening the Discussion. If sign-in is needed, follow the [Hugging Face access-token login](../SKILL.md#sign-in-to-hugging-face).
+
 If the personal Dataset is missing and the local workspace already has valid `catalog.json`, `search-index.sqlite3` and `operations.json`, publish that workspace to initialize the destination with [dx push](../push/SKILL.md). Use the returned personal commit URL for the checks below.
 
 Reuse an existing personal Dataset revision when its pinned folder contains exactly the eligible template IDs and versions for this submission. Compare event IDs when available and verify the bundle hashes. When a new package is needed, call [`dx push`](../push/SKILL.md) once with the complete batch and the pinned personal parent revision used for staging. Use a fresh self-contained subfolder when publishing the batch at the root or a previous submission path would replace other records. Keep each eligible template’s original ID and timestamp.
@@ -35,4 +37,4 @@ discussion = api.create_discussion(
 )
 ```
 
-Read back the Discussion to verify the submission link. If creation timed out, repeat the lookup before retrying. Return the pinned submission URL and the Discussion URL. The maintainer handles review and closure through the [review Skill](../../review-designx-submission/SKILL.md).
+Read back the Discussion to verify the submission link. If creation timed out, repeat the lookup before retrying. Return the pinned submission URL and the Discussion URL. The maintainer reviews submissions, publishes accepted templates, and closes the Discussion through the [merge Skill](../merge/SKILL.md).

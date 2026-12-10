@@ -5,7 +5,7 @@ description: Bring the official DesignX catalog and search index into a local wo
 
 # SyncLocalFromOfficial
 
-Use this workflow when asked to bring updates from `xiabs/DesignX` into a DesignX workspace. Run the checkout’s launcher against the requested workspace. Public catalog and index updates can be downloaded anonymously.
+Use this workflow when asked to bring updates from `xiabs/DesignX` into a DesignX workspace. Run the checkout's launcher against the selected workspace. Its root contains `catalog.json`, `search-index.sqlite3`, and `operations.json`. The launcher defaults to the DesignX checkout root. Public catalog and index updates can be downloaded anonymously.
 
 ## Sync the local workspace
 
@@ -21,7 +21,7 @@ Match templates by template ID. When the workspace and official catalog independ
 
 ## Sync the existing personal Dataset
 
-After the local update, check the signed-in Hugging Face account and any personal Dataset already selected for this workspace. Use that account’s existing compatible `DesignX-dev` by default. When it exists and the user has write access, run the upstream sync for the same account. If no personal Dataset exists, the local update completes the workflow. If an expected Dataset is inaccessible, report the remote status separately. [Personal upstream sync](../commands/sync-upstream/SKILL.md)
+After the local update, check the signed-in Hugging Face account and any personal Dataset already selected for this workspace. Use that account’s existing compatible `DesignX-dev` by default. When it exists and the user has write access, run the upstream sync for the same account. If no personal Dataset exists, the local update completes the workflow. If an expected Dataset is inaccessible, report the remote status separately. If sign-in is needed to update that Dataset, follow the [Hugging Face access-token login](../commands/SKILL.md#sign-in-to-hugging-face). [Personal upstream sync](../commands/sync-upstream/SKILL.md)
 
 ```bash
 ./dx sync-upstream --repo "$personal_repo"

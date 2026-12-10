@@ -2,16 +2,11 @@
 
 ## Source and Catalog
 
-1. Use the selected workspace's existing author records for local maintenance and publication. With valid `catalog.json`, `search-index.sqlite3`, and `operations.json`, proceed through [dx push](../../commands/push/SKILL.md) with that workspace.
-2. When establishing a new workspace or following a requested upstream sync, use the author's supplied source. Use [xiabs/DesignX](https://huggingface.co/datasets/xiabs/DesignX) as the default upstream reference. Accept an explicit catalog file when the user supplies one. For a single-catalog read from Hugging Face, resolve the branch or tag to its commit SHA and fetch the selected path with `hf_hub_download(repo_id, filename=catalog_path, repo_type="dataset", revision=sha)`. If the record is unavailable, report the exact file and revision. [Fixed-revision downloads](https://huggingface.co/docs/huggingface_hub/en/guides/download#from-specific-version)
+1. Keep `catalog.json`, `search-index.sqlite3`, and `operations.json` at the selected workspace root. The default workspace is the DesignX checkout. Reuse valid existing records for local maintenance and publication. With all three valid records, proceed through [dx push](../../commands/push/SKILL.md) for an authorized personal publication.
+2. When establishing a new workspace or following a requested upstream sync, use the author's supplied source. Use [xiabs/DesignX](https://huggingface.co/datasets/xiabs/DesignX) as the default upstream reference. Use [dx clone](../../commands/clone/SKILL.md) for initialization from a Dataset, preferring a verified local copy before downloading missing records and creating the empty author log for a new official seed. Accept an explicit catalog file when the user supplies one.
 3. Keep the recorded source repository, catalog path, and full commit SHA for inherited records. Fetch a specific template asset from its recorded path and revision when the requested task requires it.
 
-From the Skill directory, use the single-record helper when starting a workspace. Omit `--source` for `xiabs/DesignX`. An existing catalog is reused. Use `--record` only when the selected directory uses a different catalog filename or path.
-
-```bash
-python3 scripts/fetch_catalog.py --directory work/catalog
-python3 scripts/fetch_catalog.py --directory work/author-catalog --source https://huggingface.co/datasets/alice/designx-items
-```
+For a requested single-catalog read from Hugging Face, resolve the branch or tag to its commit SHA and fetch the selected path with `hf_hub_download(repo_id, filename=catalog_path, repo_type="dataset", revision=sha)`. If the record is unavailable, report the exact file and revision. [Fixed-revision downloads](https://huggingface.co/docs/huggingface_hub/en/guides/download#from-specific-version)
 
 ## Template Access
 
@@ -35,7 +30,7 @@ hf download "$repo_id" --repo-type dataset --revision "$sha" --include "$item_di
 
 ## Record Format
 
-The public DesignX source provides `catalog.json` and `search-index.sqlite3` for synchronization. Initialize a new author workspace with its own `operations.json` based on the pinned catalog. Official update records are stored in the private review Dataset. [Maintainer review store](../../review-designx-submission/SKILL.md#private-review-dataset) Continue an author's existing filenames and operation log format when these are already in use. Write JSON as UTF-8 and keep paths relative to their source repository.
+The public DesignX source provides `catalog.json` and `search-index.sqlite3` for synchronization. Initialize a new author workspace with its own `operations.json` based on the pinned catalog. Official update records are stored in the private review Dataset. [Maintainer review store](../../commands/merge/SKILL.md#private-review-dataset) Continue an author's existing filenames and operation log format when these are already in use. Write JSON as UTF-8 and keep paths relative to their source repository.
 
 Record the source repository, catalog path, and commit SHA once for inherited entries. Keep each added asset's origin and path in the catalog when it differs from that baseline. Reuse the catalog's provenance fields, or use an optional `_meta.designx_item_sources` map keyed by item ID. This lets a reader resolve the assets using the catalog alone. The author can still keep the detailed edit history in `operations.json`.
 

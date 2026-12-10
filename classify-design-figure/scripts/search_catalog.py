@@ -8,7 +8,10 @@ import json
 import re
 import sqlite3
 import unicodedata
+from functools import partial
 from pathlib import Path
+
+from archive_template import HIERARCHY, find_or_add
 from image_geometry import canonical_ratio, ORIENTATION_ZH
 
 
@@ -157,19 +160,21 @@ def indexed_metadata(index, skill_path):
         metadata = json.loads(row[0])
     except (sqlite3.Error, ValueError, RecursionError):
         return None
+    return metadata if valid_search_metadata(metadata) else None
+
+
+def valid_search_metadata(metadata):
     if not isinstance(metadata, dict) or not INDEX_FIELDS.intersection(metadata):
-        return None
+        return False
     for field in INDEX_LABEL_LISTS:
         labels = metadata.get(field, [])
         if not isinstance(labels, list) or any(not isinstance(label, str) for label in labels):
-            return None
+            return False
     geometry = metadata.get("image_geometry", [])
-    if not isinstance(geometry, list) or any(
-        not isinstance(image, dict) or not isinstance(image.get("orientation"), str)
+    return isinstance(geometry, list) and all(
+        isinstance(image, dict) and isinstance(image.get("orientation"), str)
         for image in geometry
-    ):
-        return None
-    return metadata
+    )
 
 
 def read_metadata(library, skill_path, index):
@@ -185,7 +190,65 @@ def read_metadata(library, skill_path, index):
     return {}
 
 
-def iter_matches(args, catalog, meta, library, index):
+def read_available_metadata(library, skill_path):
+    folder = library / skill_path
+    try:
+        relative = Path(skill_path)
+        if len(relative.parts) != 3 or relative.parts[0] != "items" or folder.resolve() != folder:
+            return None
+        record = folder / "metadata.json"
+        skill = folder / "SKILL.en.md"
+        if not all(path.is_file() and path.resolve().is_relative_to(folder) for path in (record, skill)):
+            return None
+        metadata = json.loads(record.read_text(encoding="utf-8"))
+        if not valid_search_metadata(metadata) or metadata.get("id") != folder.name or not skill.stat().st_size:
+            return None
+        refs = metadata.get("reference_assets")
+        asset_root = (folder / "assets").resolve()
+        if not (isinstance(refs, list) and refs and asset_root.is_relative_to(folder.resolve())):
+            return None
+        for name in refs:
+            if not isinstance(name, str) or Path(name).is_absolute():
+                return None
+            asset = (asset_root / name).resolve()
+            if not asset.is_relative_to(asset_root) or not asset.is_file():
+                return None
+        return metadata
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
+def local_template_catalog(library):
+    # Use catalog vocabulary when available. Local folders determine membership.
+    try:
+        meta = json.loads((library / "catalog.json").read_text(encoding="utf-8"))["_meta"]
+    except (OSError, ValueError, KeyError, TypeError):
+        meta = {}
+    catalog = {"_meta": meta if isinstance(meta, dict) else {}}
+    documents = {}
+    for metadata_file in library.glob("items/*/*/metadata.json"):
+        skill_path = metadata_file.parent.relative_to(library).as_posix()
+        metadata = read_available_metadata(library, skill_path)
+        if metadata is None:
+            continue
+        labels = [metadata.get(key) for key in HIERARCHY]
+        if not all(isinstance(label, str) and label.strip() for label in labels):
+            continue
+        styles = metadata.get("visual_styles")
+        palettes = metadata.get("color_palettes")
+        if not styles or not palettes:
+            continue
+        labels += [styles[0], palettes[0]]
+        children = catalog.setdefault(labels[0], [])
+        for label in labels[1:]:
+            children = find_or_add(children, label)
+        children.append(skill_path)
+        documents[skill_path] = metadata
+    return catalog, documents
+
+
+def iter_matches(args, catalog, get_metadata):
+    meta = catalog.get("_meta", {})
     filters = {
         "type": canonical(meta, "type", args.type),
         "scenario": canonical(meta, "scenario", args.scenario),
@@ -212,7 +275,9 @@ def iter_matches(args, catalog, meta, library, index):
                             for skill_path in skill_paths:
                                 if not isinstance(skill_path, str):
                                     continue
-                                metadata = read_metadata(library, skill_path, index)
+                                metadata = get_metadata(skill_path)
+                                if metadata is None:
+                                    continue
                                 if not subject_matches(subject, filters["subject"], metadata.get("subject_path", [])):
                                     continue
                                 visual_styles = metadata.get("visual_styles", [primary_visual_style])
@@ -266,7 +331,10 @@ def iter_matches(args, catalog, meta, library, index):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--catalog", required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--catalog", help="Search this catalog and its matching index")
+    source.add_argument("--library", help="Search complete local templates under this library's items directory")
+    parser.add_argument("--local-only", action="store_true", help="With --catalog, include only complete local templates")
     parser.add_argument("--query", default="")
     parser.add_argument("--type")
     parser.add_argument("--scenario")
@@ -279,17 +347,24 @@ def main():
     parser.add_argument("--limit", type=int, default=10)
     args = parser.parse_args()
 
-    catalog_path = Path(args.catalog).resolve()
-    catalog_bytes = catalog_path.read_bytes()
-    catalog = json.loads(catalog_bytes.decode("utf-8"))
-    catalog_sha256 = hashlib.sha256(catalog_bytes).hexdigest()
-    del catalog_bytes
-    meta = catalog.get("_meta", {})
-    if meta.get("schema_version") != "5.0":
-        raise SystemExit("ERROR: catalog must use seven-facet schema_version 5.0")
-    index = open_search_index(catalog_path, catalog_sha256)
+    index = None
+    if args.library:
+        catalog, documents = local_template_catalog(Path(args.library).resolve())
+        get_metadata = documents.get
+    else:
+        catalog_path = Path(args.catalog).resolve()
+        catalog_bytes = catalog_path.read_bytes()
+        catalog = json.loads(catalog_bytes.decode("utf-8"))
+        if catalog.get("_meta", {}).get("schema_version") != "5.0":
+            raise SystemExit("ERROR: catalog must use seven-facet schema_version 5.0")
+        library = catalog_path.parent
+        if args.local_only:
+            get_metadata = partial(read_available_metadata, library)
+        else:
+            index = open_search_index(catalog_path, hashlib.sha256(catalog_bytes).hexdigest())
+            get_metadata = partial(read_metadata, library, index=index)
     try:
-        matches = iter_matches(args, catalog, meta, catalog_path.parent, index)
+        matches = iter_matches(args, catalog, get_metadata)
         results = heapq.nsmallest(
             max(args.limit, 0), matches, key=lambda item: (-item["score"], item["skill_path"]),
         )

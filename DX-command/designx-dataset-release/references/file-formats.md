@@ -57,9 +57,58 @@ An author operation has `op` (`add` or `delete`), `item_id` (`tpl-` followed by 
 }
 ```
 
+### DesignX-Review private ledger
+
+The private `<reviewer-account>/DesignX-Review` Dataset has this file layout once the first ledger commit exists.
+
+```text
+.gitattributes
+reviews/
+  review-decisions.sqlite3
+```
+
+Hugging Face manages `.gitattributes` and its Git LFS attributes. The SQLite file is the authoritative copy of maintainer decisions and verified official merges. Keep the review page, exported selections, manifests, temporary writer inputs, and staging diagnostics in the maintainer's local review directory.
+
+#### SQLite tables
+
+Use the existing review writers to create and update the tables. All columns are `TEXT` except `official_update_batches.round`, which is an `INTEGER`. The only optional values are `review_decisions.source_event_id`, `review_decisions.reason`, and `official_updates.source_event_id`, stored as SQL `NULL` when absent. Account names and source repository IDs use case-insensitive comparison.
+
+- **`review_decisions`** stores a maintainer's recorded choice. The columns are `reviewer`, `contributor`, `item_id`, `content_sha256`, `decision`, `timestamp`, `discussion_url`, `source_repo`, `source_revision`, `source_operations_path`, `source_event_id`, and `reason`. The composite primary key is `reviewer`, `item_id`, `content_sha256`, `contributor`, `source_repo`, `source_revision`, and `source_operations_path`. Set `decision` to `approved` or `rejected`. The timestamp is the time of the recorded decision. Use the signed-in maintainer to scope the review history and the original submission fingerprint to match an approval when resuming its merge. [Review history](../../commands/merge/SKILL.md#review-history)
+- **`official_update_batches`** stores one batch per verified official commit. The columns are `applied_commit` (primary key), `round` (unique positive integer), and `timestamp` (effective merge time). Use the maintainer's supplied effective time or the verified official commit's creation time. Allocate one round per new commit and reuse it on retries.
+- **`official_updates`** stores the items applied by a verified official commit. The columns are `event_id` (primary key), `applied_commit` (foreign key to the batch), `contributor`, `op`, `item_id`, `path`, `bundle_path`, `bundle_sha256`, `discussion_url`, `source_repo`, `source_revision`, `source_path`, and `source_event_id`. The unique keys are `(source_repo, source_revision, source_path, op, item_id)` and `(contributor, source_event_id)`. Here `source_path` has the same meaning as `source_operations_path` in `review_decisions`. Both identify the operation log relative to the author Dataset root. The `path` column identifies the finalized template directory within the official ZIP.
+
+Use the canonical DesignX Discussion URL, a `tpl-` ID with 20 lowercase hex digits, full 40-digit lowercase Git SHAs, 64-digit lowercase SHA-256 values, and canonical lowercase hyphenated UUIDs for event IDs. Store both kinds of time in UTC RFC 3339 with second precision and a trailing `Z`.
+
+The presence of a decision records that a maintainer reviewed the item. A matching applied row linked to its batch records the verified merge. Match the author event when available or use the pinned author repository, revision, operation log path, and template ID. Preserve verified historical applied rows, including those with missing author event IDs or no separate decision record.
+
+Load the private ledger at a pinned revision before filtering or recording. Write decisions and verified merge receipts to the same SQLite working copy. Publish the updated snapshot with the pinned private head as `parent_commit` and verify the affected rows from the returned revision. On concurrent changes, load the current private snapshot and replay the same decisions or verified receipts.
+
+#### Review decision writer input
+
+Pass a JSON array like the following to `review_decisions.py record --entries`. Supply the authenticated maintainer with `--reviewer`. Include `reason` when supplied by the maintainer and `source_event_id` when it is present in the author log.
+
+```json
+[
+  {
+    "contributor": "alice",
+    "item_id": "tpl-0123456789abcdef0123",
+    "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "decision": "approved",
+    "timestamp": "2026-12-08T12:25:00Z",
+    "discussion_url": "https://huggingface.co/datasets/xiabs/DesignX/discussions/1",
+    "source_repo": "alice/DesignX-dev",
+    "source_revision": "2222222222222222222222222222222222222222",
+    "source_operations_path": "operations.json",
+    "source_event_id": "301b9cb9-f434-4b10-baad-ab8036ac1acd"
+  }
+]
+```
+
 ### Private official update records
 
-The private `reviews/review-decisions.sqlite3` database records one applied update per approved item under `official_updates`. The writer runs after verifying the public content commit. For an addition, use the finalized `path`, `bundle_path` (`bundles/<item_id>.zip`), `bundle_sha256` (SHA-256 of the final official ZIP), `source` with `repo_id`, `revision`, and `operations_path` relative to the author Dataset root, and `discussion_url`. Assign the merge its own `event_id` and the maintainer’s chosen effective merge instant as `timestamp`. When the author event has an ID, include it in `source.event_id` alongside the pinned source details. A legacy submission can be referenced by its pinned source, operation path, item ID and bundle evidence. Include the reviewer-verified contributor account and the public `applied_commit` SHA.
+After verifying the official content commit, pass the contributor, `applied_commit`, and effective time to `review_updates.py append` with `--contributor`, `--official-commit`, and `--at`. Its `--entries` input is a JSON array with one object per applied template, using `op` (`add` for Discussion submissions), `item_id`, `path`, `bundle_path` (`bundles/<item_id>.zip`), `bundle_sha256` (the final official ZIP hash), `discussion_url`, and `source`. Name the pinned author repository, revision, and operation log in `source.repo_id`, `source.revision`, and `source.operations_path`. Include `source.event_id` when the author log provides it. The writer assigns an official `event_id` when the entry omits it.
+
+The following object is one entry in the `operations` array returned by `review_updates.py list`. The helper joins the batch for `round` and `timestamp`. The durable remote record is the SQLite row and its batch.
 
 ```json
 {
@@ -83,7 +132,7 @@ The private `reviews/review-decisions.sqlite3` database records one applied upda
 }
 ```
 
-Store the effective merge time in UTC RFC 3339 with second precision. One verified public commit shares a batch round and effective time. On a retry, verify the already-published assets and append the same private receipt. [Review and merge workflow](../../review-designx-submission/SKILL.md#apply-an-authorized-merge)
+[Review and merge workflow](../../commands/merge/SKILL.md#apply-an-authorized-merge)
 
 ### `search-index.sqlite3`
 
@@ -120,10 +169,11 @@ The Hub Dataset card is Markdown with YAML frontmatter. A standard bundle root h
 
 ## Local Workspace Files
 
+- `catalog.json`, `search-index.sqlite3`, and `operations.json` are the active records at the workspace root, which defaults to the DesignX checkout. Keep the index matched to the catalog's exact bytes.
 - `items/<type-slug>/<template_id>/` is the unpacked archive with the same layout as the ZIP member paths. Local catalog and operation records use these logical paths.
 - `.designx/access.json` is an object with `mode` set to `local` or `on-demand`. `.designx/assets/` is the Hugging Face cache for an author workspace.
 - `.designx/huggingface/repo.json`, when the author chooses to remember the destination, contains a `repo_id` string and an optional `repo_path` for a subfolder. Authentication belongs to the Hugging Face CLI session.
-- `.designx-cache/<full-commit>/` contains downloaded catalog and index files, bundles, and extracted items for that exact revision. Keep the side-by-side catalog and index from the same revision.
+- `.designx-cache/<full-commit>/` holds bundles and extracted inherited templates for that exact revision. Existing catalog and index pairs in an older cache can seed missing workspace records after verification.
 - `.designx-state/preferences.sqlite3` stores confirmed template choices in the local SQLite table `designx_preference_choices` with `event_id`, `type_key`, `scenario_key`, `purpose_key`, `template_path`, `traits_json`, and `recorded_at`. Keep local preferences and caches out of the Dataset. [DesignX storage paths](../../../README.md#where-designx-stores-data)
 
 ## Formal Release Files

@@ -7,7 +7,7 @@ description: Use for dx pull or a request to merge a personal DesignX Dataset’
 
 Run `./dx pull` from the DesignX checkout. It reads `catalog.json`, `operations.json`, and `search-index.sqlite3` from one commit of the personal Dataset and merges them into the local library. The default workspace is the checkout containing the command.
 
-Use `--repo` for a specified Dataset ID or Dataset tree URL and `--directory` for another workspace. Otherwise the command uses the workspace’s confirmed `.designx/huggingface/repo.json` when present, then the signed-in account’s `<username>/DesignX-dev`. For a public personal Dataset, an explicit `--repo` also works anonymously.
+Use `--repo` for a specified Dataset ID or Dataset tree URL and `--directory` for another workspace. Otherwise the command uses the workspace’s confirmed `.designx/huggingface/repo.json` when present, then the signed-in account’s `<username>/DesignX-dev`. For a public personal Dataset, an explicit `--repo` also works anonymously. If a private Dataset or account lookup requires sign-in, follow the [Hugging Face access-token login](../SKILL.md#sign-in-to-hugging-face).
 
 ```bash
 ./dx pull

@@ -8,7 +8,7 @@ from pathlib import Path
 import sqlite3
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'designx-dataset-release' / 'scripts'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'designx-dataset-release' / 'scripts'))
 from operations import matches, new_event_id, operation_time, validate_entry
 
 

@@ -11,6 +11,7 @@ import sqlite3
 import stat
 import sys
 import tempfile
+from urllib.parse import quote
 
 # Reuse the shared Dataset helpers from the checkout that supplies this command.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'designx-dataset-release' / 'scripts'))
@@ -34,17 +35,28 @@ def empty_author_log(origin):
             'operations': []}
 
 
-def download_records(source):
+def download_records(source, existing=()):
     repo_id, revision, folder = parse_source(source)
     records = OFFICIAL_RECORDS if is_official(repo_id) else RECORDS
     remote_paths = {name: f'{folder}/{name}' if folder else name for name in records}
-    catalog, sha = download_record(repo_id, revision, remote_paths['catalog.json'])
-
-    from huggingface_hub import hf_hub_download
+    try:
+        from huggingface_hub import HfApi, hf_hub_download
+    except ImportError as error:
+        raise ValueError('Install huggingface_hub to initialize from the Hub.') from error
     from huggingface_hub.errors import EntryNotFoundError, HfHubHTTPError, LocalEntryNotFoundError
 
-    downloads = {'catalog.json': catalog}
-    for name in records[1:]:
+    downloads = {}
+    if 'catalog.json' not in existing:
+        downloads['catalog.json'], sha = download_record(repo_id, revision, remote_paths['catalog.json'])
+    else:
+        sha = revision if revision and re.fullmatch(r'[0-9a-f]{40}', revision) else HfApi(
+            endpoint=HUB,
+        ).dataset_info(repo_id, revision=revision, expand=['sha']).sha
+        require(isinstance(sha, str) and re.fullmatch(r'[0-9a-f]{40}', sha),
+                f'Could not resolve a commit for Dataset {repo_id}.')
+    for name in records:
+        if name in downloads or name in existing:
+            continue
         try:
             downloads[name] = Path(hf_hub_download(
                 repo_id, filename=remote_paths[name], revision=sha, repo_type='dataset', endpoint=HUB,
@@ -60,11 +72,13 @@ def download_records(source):
     return downloads, origin
 
 
-def materialize_records(downloads, origin, directory):
-    directory.mkdir(parents=True, exist_ok=True)
+def materialize_records(downloads, origin, directory, existing):
     for name, downloaded in downloads.items():
         shutil.copyfile(downloaded, directory / name)
-    if is_official(origin['repo_id']):
+    for name, path in existing.items():
+        if name not in downloads:
+            os.link(path, directory / name)
+    if is_official(origin['repo_id']) and 'operations.json' not in existing:
         log = json.dumps(empty_author_log(origin), ensure_ascii=False, indent=2) + '\n'
         (directory / 'operations.json').write_text(log, encoding='utf-8')
     validate(directory)
@@ -131,12 +145,13 @@ def validate(stage):
     validate_operations(stage / 'operations.json')
 
 
-def install(directory, stage, origin):
+def install(directory, stage, origin, *, replace_source=False):
     state = directory / '.designx'
     require(not state.is_symlink() and (not state.exists() or state.is_dir()),
             f'Use a regular state directory at {state}.')
 
     pending = []
+    source_update = None
     for name in (*RECORDS, SOURCE_RECORD):
         target = directory / name
         require(not target.is_symlink(), f'Refusing to write through a symbolic link at {target}.')
@@ -146,6 +161,9 @@ def install(directory, stage, origin):
         require(target.is_file(), f'Expected a regular file at {target}.')
         if name == SOURCE_RECORD:
             matches = read_object(target.read_text(encoding='utf-8')) == origin
+            if not matches and replace_source:
+                source_update = target
+                continue
         elif name == 'operations.json' and is_official(origin['repo_id']):
             # A repeat of an official clone may already have an author history.
             validate_operations(target)
@@ -165,6 +183,8 @@ def install(directory, stage, origin):
             target = directory / name
             os.link(staged, target)
             created.append((staged, target))
+        if source_update is not None:
+            os.replace(stage / SOURCE_RECORD, source_update)
     except BaseException:
         for staged, target in reversed(created):
             with suppress(FileNotFoundError):
@@ -174,30 +194,125 @@ def install(directory, stage, origin):
             with suppress(OSError):
                 state.rmdir()
         raise
-    return pending
+    return pending + ([SOURCE_RECORD] if source_update is not None else [])
+
+
+def local_records(directory):
+    state = directory / '.designx'
+    require(not state.is_symlink() and (not state.exists() or state.is_dir()),
+            f'Use a regular state directory at {state}.')
+    result = {}
+    for name in (*RECORDS, SOURCE_RECORD):
+        target = directory / name
+        require(not target.is_symlink() and (not target.exists() or target.is_file()),
+                f'Use a regular file at {target}.')
+        if target.is_file():
+            result[name] = target
+    source = result.pop(SOURCE_RECORD, None)
+    origin = read_object(source.read_text(encoding='utf-8')) if source else None
+    if origin is not None:
+        revision = origin.get('revision')
+        repo = origin.get('repo_id')
+        require(isinstance(repo, str) and parse_source(repo) == (repo, None, '')
+                and isinstance(revision, str) and re.fullmatch(r'[0-9a-f]{40}', revision)
+                and is_relative_path(origin.get('path')), f'Invalid catalog source in {source}.')
+    return result, origin
+
+
+def cached_official_pair(directory, existing, preferred_revision, explicit_revision):
+    entries = [path for path in (directory / '.designx-cache').glob('*')
+               if re.fullmatch(r'[0-9a-f]{40}', path.name)
+               and all((path / name).is_file() for name in OFFICIAL_RECORDS)
+               and (explicit_revision is None or path.name == explicit_revision)]
+    entries.sort(key=lambda path: (path.name == preferred_revision, (path / 'catalog.json').stat().st_mtime),
+                 reverse=True)
+    for path in entries:
+        downloads = {name: path / name for name in OFFICIAL_RECORDS}
+        if any(file.read_bytes() != downloads[name].read_bytes()
+               for name, file in existing.items() if name in downloads):
+            continue
+        try:
+            validate_catalog_index(path)
+        except (OSError, ValueError, sqlite3.Error):
+            continue
+        return {name: file for name, file in downloads.items() if name not in existing}, {
+            'repo_id': DEFAULT_SOURCE, 'revision': path.name, 'path': 'catalog.json',
+        }
+    return None
+
+
+def select_records(directory, source, existing, origin):
+    repo, revision, folder = parse_source(source)
+    default = source == DEFAULT_SOURCE
+    catalog_path = f'{folder}/catalog.json' if folder else 'catalog.json'
+    if origin and not default:
+        require((repo.casefold(), catalog_path) == (origin['repo_id'].casefold(), origin['path'])
+                and (revision is None or not re.fullmatch(r'[0-9a-f]{40}', revision)
+                     or revision == origin['revision']), 'The requested source differs from this workspace.')
+
+    pair_present = all(name in existing for name in OFFICIAL_RECORDS)
+    if pair_present:
+        validate_catalog_index(directory)
+    if 'operations.json' in existing:
+        validate_operations(existing['operations.json'])
+        if pair_present and (default or (origin is not None and revision in (None, origin['revision']))):
+            return {}, origin, True
+
+    if origin and (default or revision in (None, origin['revision'])):
+        if pair_present and is_official(origin['repo_id']):
+            return {}, origin, False
+        # Existing root records anchor partial recovery to the same source revision.
+        if existing or not default:
+            repo = origin['repo_id']
+            revision = origin['revision']
+            catalog_path = origin['path']
+
+    if is_official(repo) and catalog_path == 'catalog.json' and (
+        revision is None or re.fullmatch(r'[0-9a-f]{40}', revision)
+    ):
+        cached = cached_official_pair(directory, existing, (origin or {}).get('revision'), revision)
+        if cached is not None:
+            downloads, pinned = cached
+            return downloads, pinned, False
+
+    if origin and default and not existing:
+        repo, revision, catalog_path = origin['repo_id'], origin['revision'], origin['path']
+    if pair_present and 'operations.json' not in existing and is_official(repo) and origin is None:
+        raise ValueError('Cannot initialize operations.json without a verified source for the existing catalog. '
+                         'Provide its matching pinned catalog and search index in the legacy cache.')
+    if revision is not None:
+        prefix = catalog_path.removesuffix('catalog.json').rstrip('/')
+        source = f'{HUB}/datasets/{repo}/tree/{quote(revision, safe="")}' + (f'/{quote(prefix)}' if prefix else '')
+    # Without a source marker, verify a complete local snapshot against an explicit source.
+    reusable = existing if origin is not None or not pair_present else ()
+    downloads, pinned = download_records(source, reusable)
+    return downloads, pinned, False
 
 
 def clone_records(directory, source=DEFAULT_SOURCE):
     directory = directory.expanduser().absolute()
     require(not directory.is_symlink() and (not directory.exists() or directory.is_dir()),
             f'Use a regular workspace directory at {directory}.')
-    downloads, origin = download_records(source)
     workspace_created = not directory.exists()
     directory.mkdir(parents=True, exist_ok=True)
     try:
-        with tempfile.TemporaryDirectory(prefix='.designx-clone-', dir=directory) as scratch:
-            stage = Path(scratch)
-            materialize_records(downloads, origin, stage)
-            state = stage / SOURCE_RECORD
-            state.parent.mkdir()
-            state.write_text(json.dumps(origin, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-
-            lock = directory / '.archive.lock'
-            lock_fd = os.open(lock, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o644)
-            with os.fdopen(lock_fd, 'rb+') as lock_file:
-                require(stat.S_ISREG(os.fstat(lock_file.fileno()).st_mode), f'Use a regular archive lock at {lock}.')
-                fcntl.flock(lock_file, fcntl.LOCK_EX)
-                created = install(directory, stage, origin)
+        lock = directory / '.archive.lock'
+        lock_fd = os.open(lock, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o644)
+        with os.fdopen(lock_fd, 'rb+') as lock_file:
+            require(stat.S_ISREG(os.fstat(lock_file.fileno()).st_mode), f'Use a regular archive lock at {lock}.')
+            fcntl.flock(lock_file, fcntl.LOCK_EX)
+            existing, previous = local_records(directory)
+            downloads, origin, reused = select_records(directory, source, existing, previous)
+            created = []
+            if not reused:
+                with tempfile.TemporaryDirectory(prefix='.designx-clone-', dir=directory) as scratch:
+                    stage = Path(scratch)
+                    materialize_records(downloads, origin, stage, existing)
+                    state = stage / SOURCE_RECORD
+                    state.parent.mkdir()
+                    state.write_text(json.dumps(origin, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+                    replace_source = source == DEFAULT_SOURCE and not existing and previous is not None
+                    created = install(directory, stage, origin, replace_source=replace_source)
     except BaseException:
         if workspace_created:
             with suppress(OSError):
