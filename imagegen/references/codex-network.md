@@ -1,11 +1,11 @@
 # Codex network approvals / sandbox notes
 
-This file is for the fallback CLI mode only. Read it when the user explicitly asks to use `scripts/image_gen.py` / CLI / API / model controls, or after the user explicitly confirms that a transparent-output request should use the `gpt-image-1.5` true-transparency fallback path.
+Read this reference when a selected external image API needs outbound network access and the environment blocks the request.
 
 This guidance is intentionally isolated from `SKILL.md` because it can vary by environment and may become stale. Prefer the defaults in your environment when in doubt.
 
 ## Why am I asked to approve image generation calls?
-The fallback CLI uses the OpenAI Image API, so it needs outbound network access. In many Codex setups, network access is disabled by default and/or the approval policy requires confirmation before networked commands run.
+An external image adapter must reach its configured provider endpoint. Some Codex setups disable outbound access or require approval before networked commands run.
 
 ## Important note about approvals vs network
 - `--ask-for-approval never` suppresses approval prompts.

@@ -35,7 +35,7 @@ Keep Domain broad and stable; put the concrete product, object, holiday, researc
 - Use `rewrite-reverse-image-prompt/SKILL.md` to create a new template's `SKILL.en.md`.
 - Preference Skill: `summarize-design-preferences/`. Refer to its absolute path as `PREFERENCE_SKILL_DIR`.
 - Preference database: set `PREFERENCE_DB="$DESIGNX_ROOT/.designx-state/preferences.sqlite3"` for each preference read and write in this workflow. Keep this file private and out of Git commits and dataset releases.
-- Image generation CLI: `imagegen/scripts/image_gen.py`. Refer to its absolute path as `IMAGEGEN_CLI`.
+- Image generation workflow: [imagegen/SKILL.md](../imagegen/SKILL.md).
 
 Another environment may temporarily stage DesignX files for transfer. Install and verify the library records at the checkout root before starting retrieval. Use the checkout on its own host whenever available.
 
@@ -220,7 +220,7 @@ Resolve a confirmed option against the numbered list for the current brief. If i
 
 4. Rank the comparison batch from the contact sheet and metadata using only the current brief. Put templates that satisfy the requirements first and rank by category and subject fit, functional fit, aesthetic quality, and adaptation effort. Identify full matches and lock up to 6 distinct recommendations before reading any preference summary.
 5. Choose up to 4 additional recommendations from the same comparison batch using the preference workflow below. Fill gaps with the next best verified matches for the brief. Present up to 10 recommendations in ranked order and label the previews with the corresponding numbers. Give each entry's name, path or ID, reason, and recommendation basis. For a near match, identify its gap and required adaptation. Mark the first entry as the **best recommendation** and explain its aesthetic quality and functional fit. If review yields fewer than 10 suitable options, show those options.
-6. End the recommendation turn and wait for the user to choose. After an explicit choice, invoke the preference Skill to update the store. If generation was requested, adapt the chosen template to the brief and follow [GPT-image-only generation](#gpt-image-only-generation).
+6. End the recommendation turn and wait for the user to choose. After an explicit choice, invoke the preference Skill to update the store. If generation was requested, adapt the chosen template to the brief and follow [Template-guided image generation](#template-guided-image-generation).
 
 For a multi-page deliverable, judge coverage across the planned pages when choosing one template. Choose each output page's layout from the selected template's `SKILL.en.md`.
 
@@ -248,10 +248,10 @@ Keep the library path, catalog path and Hugging Face revision when used, the num
 **When the selected `SKILL.en.md` or the brief calls for online research, gather relevant written, visual, and webpage material.** Open relevant source pages and inspect their visible content, including useful captions, galleries, photographs, graphics, and media or brand resources. Use image search when the appearance of a real institution, place, building, person, brand, or product matters to the result. For a university poster, for example, look for campus panoramas, recognizable landmarks, and the current official emblem.
 
 - **Verify each visual reference.** Open its source page and inspect the image itself. Check the subject, location, version, and date where relevant. Prefer official pages, media kits, or original publishers. Keep the source link and follow applicable use and attribution terms.
-- **Carry the visual evidence into generation.** Describe the confirmed identifying features in the prompt. When a verified image materially improves fidelity, pass it to GPT Image as a subject reference using the supported image inputs. State which features each reference should guide, such as a building's silhouette, a landmark's setting, or a logo's proportions and colors. If a useful image cannot be supplied, explain what could be verified and which aspects remain approximate.
+- **Carry the visual evidence into generation.** Describe the confirmed identifying features in the prompt. When a verified image materially improves fidelity, pass it to the selected image tool as a subject reference using the supported image inputs. State which features each reference should guide, such as a building's silhouette, a landmark's setting, or a logo's proportions and colors. If a useful image cannot be supplied, explain what could be verified and which aspects remain approximate.
 - **Compare the result with the sources.** Check the recognizable features against the verified images before delivery. Correct material mismatches or disclose what remains approximate.
 
-## GPT-image-only generation
+## Template-guided image generation
 
 Start generation only after the user explicitly selects the template to use.
 
@@ -259,17 +259,14 @@ Resolve the selected template directory using [Retrieve](#retrieve). Read its `m
 
 Use archived template reference images only for retrieval, evaluation, and previews. Keep them out of generation prompts and image inputs, including images already shown in the conversation. When the user requests an edit to an existing image, identify that image as the edit target. Specify the role of each additional subject reference or source asset in the prompt.
 
-1. Check whether `OPENAI_API_KEY` is non-empty without exposing it.
-2. If present, use `IMAGEGEN_CLI` with `gpt-image-2`. Use `generate` for text-only generation and `edit` with `--image` for each image input. See the [bundled CLI reference](../imagegen/references/cli.md).
-3. Otherwise use Codex built-in GPT-image. Pass only the prompt for text-only generation. When supplying images, pass the selected files or conversation images using the tool's supported reference inputs.
-4. Inspect every generated visual at its intended viewing size against the selected template's design instructions and the user's brief. Check aspect ratio, layout and hierarchy, required text and its legibility, and the fidelity of key imagery. Correct any problems with GPT Image and recheck before delivery.
-5. Produce the final visual with GPT Image. Check any incorporated logos and other identity-sensitive details against their source images.
-6. For PPTX or PDF, generate every visual page with GPT-image and only package the unchanged pages.
-7. If exact plotted values or editable chart geometry are required, stop after template retrieval and explain the incompatibility.
+1. Follow the [imagegen provider selection and workflow](../imagegen/SKILL.md#choose-the-image-provider). Pass reference inputs according to the selected provider’s capabilities.
+2. Inspect each visual at its intended viewing size against the template and brief. Check aspect ratio, hierarchy, text legibility, and imagery. Compare logos and other identity-sensitive details with verified sources. Correct material issues with the selected provider.
+3. For PPTX or PDF, generate every visual page and package the generated pages as-is.
+4. If exact plotted values or editable chart geometry are required, stop after template retrieval and explain what the selected image workflow can deliver.
 
 ## Python plot archival mode
 
-Python plot templates may preserve an existing reproducible plot even though final template-guided visual generation is GPT-image-only.
+Python plot templates may preserve an existing reproducible plot for tasks that require deterministic rendering.
 
 1. Add `rendering_method: "python"` and a valid `python_plot` object.
 2. Preserve the reference script and example data. Archive the English plotting instructions in `SKILL.en.md`. The archiver writes plotting instructions from the metadata when no English Skill is supplied.

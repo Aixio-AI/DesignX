@@ -1,16 +1,13 @@
-# CLI reference (`scripts/image_gen.py`)
+# OpenAI GPT Image CLI reference
 
 > DesignX copy. The quick-start path below points to the CLI bundled with this library.
 
-This file is for the fallback CLI mode only. Read it when the user explicitly asks to use `scripts/image_gen.py` / CLI / API / model controls, or after the user explicitly confirms that a transparent-output request should use the `gpt-image-1.5` true-transparency fallback path.
-
-`generate-batch` is a CLI subcommand in this fallback path. It is not a top-level mode of the skill.
-The word `batch` in a user request is not CLI opt-in by itself.
+Read this reference when the skill selects the GPT Image adapter in `scripts/image_gen.py`. Use the provider selection rules in [`SKILL.md`](../SKILL.md) for single images and batches.
 
 ## What this CLI does
 - `generate`: generate a new image from a prompt
 - `edit`: edit one or more existing images
-- `generate-batch`: run many generation jobs from a JSONL file after the user explicitly chooses CLI/API/model controls
+- `generate-batch`: run many generation jobs from a JSONL file
 
 Real API calls require **network access** + `OPENAI_API_KEY`. `--dry-run` does not.
 
@@ -57,11 +54,9 @@ python "$IMAGE_GEN" edit \
   --out output/imagegen/sunset-edit.png
 ```
 
-## Guardrails
-- Use the bundled CLI directly (`python "$IMAGE_GEN" ...`) after activating the correct environment.
-- Do **not** create one-off runners (for example `gen_images.py`) unless the user explicitly asks for a custom wrapper.
-- **Never modify** `scripts/image_gen.py`. If something is missing, ask the user before doing anything else.
-- Do not silently downgrade from CLI `gpt-image-2` or built-in `image_gen` to CLI `gpt-image-1.5`; ask first unless the user explicitly requested `gpt-image-1.5`.
+## Running the adapter directly
+
+Use the bundled CLI (`python "$IMAGE_GEN" ...`) after activating the correct environment. Direct examples use the OpenAI SDK's API environment variables.
 
 ## Defaults
 - Model: `gpt-image-2`
@@ -74,14 +69,14 @@ python "$IMAGE_GEN" edit \
 
 ## gpt-image-2 size and model guidance
 
-`gpt-image-2` is the default model for new CLI fallback work.
+`gpt-image-2` is the default model when using this adapter without a model override.
 
 - Use `--quality low` for fast drafts, thumbnails, and quick iterations.
 - Use `--quality medium`, `--quality high`, or `--quality auto` for final assets, dense text, diagrams, identity-sensitive edits, and high-resolution outputs.
 - Square images are typically fastest. Use `--size 1024x1024` for quick square drafts.
 - If the user asks for 4K-style output, use `--size 3840x2160` for landscape or `--size 2160x3840` for portrait.
 - Do not pass `--input-fidelity` with `gpt-image-2`; this model always uses high fidelity for image inputs.
-- Do not use `--background transparent` with CLI `gpt-image-2`; ask before using `gpt-image-1.5` unless the user explicitly requested that model.
+- `--background transparent` is supported by `gpt-image-1.5`. If the user selected another model, ask before changing it.
 
 Popular `gpt-image-2` sizes:
 - `1024x1024`
@@ -130,9 +125,7 @@ python "$IMAGE_GEN" generate \
   --out output/imagegen/architecture-4k.png
 ```
 
-True transparent fallback request:
-
-Ask for confirmation before using this command unless the user explicitly requested `gpt-image-1.5`.
+Generate a native transparent PNG with `gpt-image-1.5`:
 
 ```bash
 python "$IMAGE_GEN" generate \
@@ -143,10 +136,8 @@ python "$IMAGE_GEN" generate \
   --out output/imagegen/product-cutout.png
 ```
 
-Explain that CLI `gpt-image-2` does not support `background=transparent`, so transparent CLI output requires the confirmed `gpt-image-1.5` fallback.
-
-## Quality, input fidelity, and masks (CLI fallback only)
-These are explicit CLI controls. They are not built-in `image_gen` tool arguments.
+## Quality, input fidelity, and masks
+These flags apply to the GPT Image adapter. Other providers expose their own controls.
 
 - `--quality` works for `generate`, `edit`, and `generate-batch`: `low|medium|high|auto`
 - `--input-fidelity` is **edit-only** and validated as `low|high`; it is not supported for `gpt-image-2`
@@ -224,7 +215,6 @@ rm -f tmp/imagegen/prompts.jsonl
 
 Notes:
 - `generate-batch` requires `--out-dir`.
-- generate-batch requires --out-dir.
 - Use `--concurrency` to control parallelism (default `5`).
 - Per-job overrides are supported in JSONL (for example `size`, `quality`, `background`, `output_format`, `output_compression`, `moderation`, `n`, `model`, `out`, and prompt-augmentation fields).
 - `--n` generates multiple variants for a single prompt; `generate-batch` is for many different prompts.
@@ -238,7 +228,7 @@ Notes:
 - This CLI is intended for GPT Image models. Do not assume older non-GPT image-model behavior applies here.
 
 ## See also
-- API parameter quick reference for fallback CLI mode: `references/image-api.md`
-- Prompt examples shared across both top-level modes: `references/sample-prompts.md`
-- Network/sandbox notes for fallback CLI mode: `references/codex-network.md`
-- Built-in-first transparent image workflow: `SKILL.md`
+- [GPT Image API parameters](image-api.md)
+- [Prompt examples](sample-prompts.md)
+- [API network and sandbox notes](codex-network.md)
+- [Provider selection and transparent image workflow](../SKILL.md)

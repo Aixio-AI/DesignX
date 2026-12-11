@@ -37,7 +37,7 @@ python3 -m venv "$designx_data/checkout/.venv"
 
 The Skill uses the checkout's `.venv/bin/python` and `.venv/bin/hf` when available. Use Hugging Face CLI login in that environment when submitting changes.
 
-Open a new agent session and ask it to use DesignX. For example, “Use DesignX to find three portrait poster templates for a coffee festival. Wait for my choice.” For image generation in a client without a built-in GPT Image tool, ask to use the DesignX GPT Image CLI and configure `OPENAI_API_KEY` in that environment. [Image CLI setup](imagegen/references/cli.md)
+Open a new agent session and ask it to use DesignX. For example, “Use DesignX to find three portrait poster templates for a coffee festival. Wait for my choice.” DesignX uses the platform’s built-in image tool by default. You can configure your own image API as a fallback or set it as your default. [Image provider setup](imagegen/references/providers.md)
 
 ## Getting started
 
@@ -109,7 +109,7 @@ A library with one suitable template should return a single option. Use its numb
 
 > Use option 1. Record this selection and generate one 4:5 portrait poster. Keep the headline, date, venue, and call to action exactly as written.
 
-Codex records the confirmed choice and uses the selected template's `SKILL.en.md` with the brief to generate the new poster. The generation step uses Codex's built-in image tool or a configured GPT Image CLI. [Generation workflow](classify-design-figure/SKILL.md#gpt-image-only-generation)
+Codex records the confirmed choice and uses the selected template's `SKILL.en.md` with the brief to generate the new poster. The generation step uses the current platform’s image tool or your configured API. [Generation workflow](classify-design-figure/SKILL.md#template-guided-image-generation)
 
 To bring this template into a separate author library, send `dx add` to Codex with the archived template folder and the destination workspace. Send `dx push` in chat to publish the complete template package to your personal Dataset. Send `dx submit` when you want all eligible additions reviewed by the official project.
 
