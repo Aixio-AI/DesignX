@@ -3,31 +3,23 @@
 
 import argparse
 import json
-import os
-import shutil
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
 from archive_designkit_aixio import content_keywords
 from archive_template import TEMPLATE_SKILL_FILENAME, norm, refresh_generated_skill
+from library_paths import archive_lock, checked_child, configure_utf8, install_new, metadata_files, template_directory
 
 
 def load_json(path):
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
 def write_json_atomic(path, payload):
     temporary = path.with_name(f".{path.name}.keyword-cleanup.tmp")
     temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     temporary.replace(path)
-
-
-def link_or_copy(source, destination):
-    try:
-        os.link(source, destination)
-    except OSError:
-        shutil.copy2(source, destination)
 
 
 def created_source_paths(report_path):
@@ -52,8 +44,15 @@ def main():
     parser.add_argument("--library", required=True, type=Path)
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
+    args.library = args.library.expanduser().resolve()
+    if not args.apply:
+        return run(args)
+    with archive_lock(args.library):
+        return run(args)
 
-    library = args.library.resolve()
+
+def run(args):
+    library = args.library
     state_dir = library / ".bulk-archive" / "designkit-aixio"
     report_path = state_dir / "report.jsonl"
     candidate_path = state_dir / "candidate-records.jsonl"
@@ -63,7 +62,7 @@ def main():
     removed = Counter()
     added = Counter()
     for skill_path in sorted(set(source_paths.values())):
-        metadata_path = library / skill_path / "metadata.json"
+        metadata_path = checked_child(template_directory(library, skill_path), "metadata.json")
         metadata = load_json(metadata_path)
         old = metadata.get("content_keywords", [])
         new = desired_keywords(metadata)
@@ -91,17 +90,17 @@ def main():
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     backup_dir = state_dir / "keyword-backups" / stamp
     backup_dir.mkdir(parents=True)
-    link_or_copy(library / "catalog.json", backup_dir / "catalog.json")
-    link_or_copy(candidate_path, backup_dir / "candidate-records.jsonl")
+    install_new(library / "catalog.json", backup_dir / "catalog.json")
+    install_new(candidate_path, backup_dir / "candidate-records.jsonl")
     with (backup_dir / "old-content-keywords.jsonl").open("w", encoding="utf-8") as handle:
         for skill_path, (_, old, new) in updates.items():
             handle.write(json.dumps({"skill_path": skill_path, "old": old, "new": new}, ensure_ascii=False) + "\n")
 
     for index, (skill_path, (metadata, _, new)) in enumerate(updates.items(), 1):
-        item_dir = library / skill_path
+        item_dir = template_directory(library, skill_path)
         metadata["content_keywords"] = new
-        write_json_atomic(item_dir / "metadata.json", metadata)
-        refresh_generated_skill(item_dir / TEMPLATE_SKILL_FILENAME, metadata)
+        write_json_atomic(checked_child(item_dir, "metadata.json"), metadata)
+        refresh_generated_skill(checked_child(item_dir, TEMPLATE_SKILL_FILENAME), metadata)
         if index % 5000 == 0:
             print(json.dumps({"metadata_updated": index, "total": len(updates)}), flush=True)
 
@@ -123,10 +122,10 @@ def main():
             destination.write(json.dumps(item, ensure_ascii=False, separators=(",", ":")) + "\n")
     candidate_temp.replace(candidate_path)
 
-    catalog_path = library / "catalog.json"
+    catalog_path = checked_child(library, "catalog.json")
     catalog = load_json(catalog_path)
     used = set()
-    for metadata_path in (library / "items").rglob("metadata.json"):
+    for metadata_path in metadata_files(library):
         metadata = load_json(metadata_path)
         used.update(metadata.get("content_keywords", []))
     vocabulary = catalog["_meta"]["vocabulary"]
@@ -145,4 +144,5 @@ def main():
 
 
 if __name__ == "__main__":
+    configure_utf8()
     main()

@@ -1,1 +1,28 @@
-DX-command/commands/dx
+#!/usr/bin/env python3
+"""Portable entry point for both DesignX Dataset command sets."""
+from pathlib import Path
+import runpy
+import sys
+
+
+if __name__ == "__main__":
+    root = Path(__file__).resolve().parent
+    sys.path.insert(0, str(root / "skills" / "designx" / "scripts"))
+    from dataset_platform import route
+    from stdio_utf8 import configure_utf8
+
+    configure_utf8()
+    if len(sys.argv) > 1 and sys.argv[1] in {"doctor", "tools", "tool", "mcp", "search"}:
+        from host_tools import main
+        raise SystemExit(main(sys.argv[1:]))
+
+    try:
+        program, args = route(sys.argv[1:], root)
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"dx: {error}") from error
+    if not args or args[0] in ("--help", "-h"):
+        print("dx [--platform hf|ms] COMMAND ...   hf = Hugging Face, ms = ModelScope")
+        print("dx doctor | search | tools | tool | mcp    Local tools and optional MCP server")
+        args = ["--help"]
+    sys.argv = [str(program), *args]
+    runpy.run_path(str(program), run_name="__main__")

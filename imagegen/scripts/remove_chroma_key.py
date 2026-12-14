@@ -15,6 +15,11 @@ from statistics import median
 import sys
 from typing import Tuple
 
+if __package__:
+    from .image_output import save_image, utf8_console
+else:
+    from image_output import save_image, utf8_console
+
 
 Color = Tuple[int, int, int]
 KEY_DOMINANCE_THRESHOLD = 16.0
@@ -27,12 +32,7 @@ def _die(message: str, code: int = 1) -> None:
 
 
 def _dependency_hint(package: str) -> str:
-    return (
-        "Activate the repo-selected environment first, then install it with "
-        f"`uv pip install {package}`. If this repo uses a local virtualenv, start with "
-        "`source .venv/bin/activate`; otherwise use this repo's configured shared fallback "
-        "environment."
-    )
+    return f"Use the same interpreter to run python -m pip install {package}."
 
 
 def _load_pillow():
@@ -353,9 +353,8 @@ def _remove_chroma_key(args: argparse.Namespace) -> None:
 
     total, transparent_after, partial_after = _alpha_counts(rgba)
 
-    out.parent.mkdir(parents=True, exist_ok=True)
     output_format = "PNG" if out.suffix.lower() == ".png" else "WEBP"
-    out.write_bytes(_encode_image(rgba, output_format))
+    save_image(_encode_image(rgba, output_format), out, args.force)
 
     print(f"Wrote {out}")
     print(f"Key color: #{key[0]:02x}{key[1]:02x}{key[2]:02x}")
@@ -446,4 +445,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    utf8_console()
     main()

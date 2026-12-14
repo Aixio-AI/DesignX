@@ -16,7 +16,10 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-from image_output import save_image
+if __package__:
+    from .image_output import save_image, utf8_console
+else:
+    from image_output import save_image, utf8_console
 
 
 ENDPOINT = "https://api-inference.modelscope.cn/v1"
@@ -143,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"Output already exists: {args.out}. Choose another path or pass --force.")
 
     try:
-        prompt = args.prompt_file.read_text(encoding="utf-8") if args.prompt_file else args.prompt
+        prompt = args.prompt_file.read_text(encoding="utf-8-sig") if args.prompt_file else args.prompt
         if not prompt.strip():
             raise ModelScopeError("The prompt is empty.")
         if args.dry_run:
@@ -163,4 +166,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    utf8_console()
     raise SystemExit(main())

@@ -5,6 +5,20 @@ description: Search the complete selected DesignX catalog and rank templates by 
 
 # Classify, Archive, and Select Design Templates
 
+For every reply, use the user's requested reply language or their current [conversation language](../skills/designx/SKILL.md#conversation-language). Localize recommendation labels, reasons and selection questions. Keep template names, IDs, paths and stored taxonomy values intact.
+
+## Host capabilities
+
+Follow [the host capability rules](../skills/designx/SKILL.md#host-capabilities) with any model or framework. In a process API, set the working directory to this Skill folder, use the checkout's Python 3.11+ interpreter and pass each argument separately. In command examples, replace quoted names such as `"CATALOG"` with actual paths or values. Keep native paths for local files and use forward slashes inside Dataset paths. The search and ranking scripts use Python's standard library. Install Pillow for image inspection and archiving.
+
+- With a read-only bridge, use `designx_search` and `designx_template` for the local files it exposes. Describe the actual search scope and ask for a confirmed choice using ordinary text if the host has no choice widget.
+- With only text or metadata, rank the supplied candidates provisionally. Identify which layout details remain unverified. Use a host with vision to inspect references before claiming visual review or archiving a visually verified template. When web access is unavailable, use supplied sources and distinguish unverified claims.
+- If the host lacks private storage, skip preference reads and writes and use the current brief. If rendering is unavailable, provide a usable generation brief after selection. Never report an unperformed search, inspection, write or render as complete.
+
+## Dataset platform
+
+Follow the [platform selection rules](../skills/designx/SKILL.md#choose-the-dataset-platform) for retrieval, archiving and publication. Use the same command tree for the whole request. For ModelScope use [MS clone](../DX-ms-command/commands/clone/SKILL.md), [MS synchronization](../DX-ms-command/SyncLocalFromOfficial/SKILL.md), [MS file formats](../DX-ms-command/designx-dataset-release/references/file-formats.md) and the [MS asset protocol](../DX-ms-command/designx-dataset-release/references/protocol.md#template-access). In the examples below substitute `DX-ms-command` for `DX-hf-command` and `.designx-cache/modelscope/<full-commit>/` for `.designx-cache/<full-commit>/` when working with ModelScope. Resolve the selected workspace's catalog and per-template origin before staging any files. Keep the platform and its full commit together.
+
 ## Search scope and local reuse
 
 **Always search the complete selected catalog and rank candidates by fit, regardless of download status. Local-first applies only to retrieving files.** A suitable downloaded template does not end the search. Reuse verified local files for each candidate. Fetch only the missing files needed to assess or use that candidate.
@@ -31,7 +45,7 @@ Keep Domain broad and stable; put the concrete product, object, holiday, researc
 
 - Default library records: `$DESIGNX_ROOT/catalog.json`, `$DESIGNX_ROOT/search-index.sqlite3`, and `$DESIGNX_ROOT/operations.json`. Reuse these records when present. Initialize missing records at the checkout root through [Retrieve](#retrieve).
 - Template Skills: resolve default catalog paths under `$DESIGNX_ROOT/items/`. Stage missing ZIPs in `$DESIGNX_ROOT/.designx-cache/<full-commit>/bundles/`. Earlier revision caches can supply verified files for reuse.
-- Archive and maintenance library: default to `DESIGNX_ROOT`. For a local addition, set `library` to the explicitly designated author library or this default. Its root owns the catalog, local templates, and any active index and operation log. A new author library can start from the [source and catalog rules](../DX-command/designx-dataset-release/references/protocol.md#source-and-catalog).
+- Archive and maintenance library: default to `DESIGNX_ROOT`. For a local addition, set `library` to the explicitly designated author library or this default. Its root owns the catalog, local templates, and any active index and operation log. A new author library can start from the [source and catalog rules](../DX-hf-command/designx-dataset-release/references/protocol.md#source-and-catalog).
 - Use `rewrite-reverse-image-prompt/SKILL.md` to create a new template's `SKILL.en.md`.
 - Preference Skill: `summarize-design-preferences/`. Refer to its absolute path as `PREFERENCE_SKILL_DIR`.
 - Preference database: set `PREFERENCE_DB="$DESIGNX_ROOT/.designx-state/preferences.sqlite3"` for each preference read and write in this workflow. Keep this file private and out of Git commits and dataset releases.
@@ -144,19 +158,18 @@ When the user asks to add multiple templates in one request, queue the templates
 
 Run these commands from this Skill directory with `library` set to the archive destination above. For a prepared template, reuse its verified `SKILL.en.md` and ordered reference assets, and check its classification against the destination vocabulary. If its ID already appears in the catalog but its metadata is remote, compare the full ordered-image digest at its pinned source. Reuse an identical entry and resolve a shortened ID collision before writing.
 
-1. For the default library, check the three root records before archiving. Initialize any missing records with [`dx clone`](../DX-command/commands/clone/SKILL.md). Then create candidate JSON matching [references/archive-schema.md](references/archive-schema.md).
+1. For the default library, check the three root records before archiving. Initialize any missing records with [`dx clone`](../DX-hf-command/commands/clone/SKILL.md). Then create candidate JSON matching [references/archive-schema.md](references/archive-schema.md).
 2. Provide `vocabulary_decisions` for all seven hierarchy labels and detailed tags.
 3. Use the verified English Skill from a prepared template, or [create `SKILL.en.md` for a new image template](#create-skillenmd-for-a-new-image-template). Pass it to the archiver with the images.
 
-   `python3 scripts/archive_template.py --asset <input-file-or-folder> --record <candidate.json> --english-skill <path-to-SKILL.en.md> --library "$library"`
+   `python scripts/archive_template.py --asset "INPUT" --record "candidate.json" --english-skill "SKILL.en.md" --library "LIBRARY"`
 
 4. Verify that the template contains a readable `SKILL.en.md` next to `metadata.json` and that every `reference_assets` entry resolves under the sole `assets/` directory. Verify metadata schema `1.2`, catalog schema `5.0`, a single catalog entry for the path, and at most 10 template paths at its leaf.
-5. After the single template or batch is archived, hold the library’s `.archive.lock` while reconciling the following records with the current catalog. Update any active `search-index.sqlite3`. Retain the inherited rows, add search documents from the new metadata, and update `header.catalog_sha256` to the hash of the final catalog bytes in the same SQLite transaction. Verify that the indexed paths match the catalog leaves. [Index format](../DX-command/designx-dataset-release/references/file-formats.md)
-6. In a tracked author library, record the applied batch in `operations.json`. Use entries of the form `{"op":"add","item_id":"<template-id>","path":"<skill_path>"}` for newly created templates. Reuse a duplicate’s existing entry. On an interrupted run, reconcile the catalog, index and log with the previously applied additions before appending. Preserve existing author history. For a new tracked log, set its `base` to the pinned source catalog and initialize an empty `operations` array. When creating a workspace from the public DesignX source, initialize it with that source’s pinned catalog and index. [Operation format](../DX-command/designx-dataset-release/references/protocol.md#record-format)
+5. After the single template or batch is archived, hold the library’s `.archive.lock` while reconciling the following records with the current catalog. Update any active `search-index.sqlite3`. Retain the inherited rows, add search documents from the new metadata, and update `header.catalog_sha256` to the hash of the final catalog bytes in the same SQLite transaction. Verify that the indexed paths match the catalog leaves. [Index format](../DX-hf-command/designx-dataset-release/references/file-formats.md)
+6. In a tracked author library, record the applied batch in `operations.json`. Use entries of the form `{"op":"add","item_id":"<template-id>","path":"<skill_path>"}` for newly created templates. Reuse a duplicate’s existing entry. On an interrupted run, reconcile the catalog, index and log with the previously applied additions before appending. Preserve existing author history. For a new tracked log, set its `base` to the pinned source catalog and initialize an empty `operations` array. When creating a workspace from the public DesignX source, initialize it with that source’s pinned catalog and index. [Operation format](../DX-hf-command/designx-dataset-release/references/protocol.md#record-format)
 
-   ```bash
-   python3 ../DX-command/designx-dataset-release/scripts/operations.py \
-     --input "$library/operations.json" --entries "$entries_file" --output "$staged_log"
+   ```text
+   python ../DX-hf-command/designx-dataset-release/scripts/operations.py --input "LIBRARY/operations.json" --entries "ENTRIES_FILE" --output "STAGED_LOG"
    ```
 
    Pass all additions applied together in one JSON array so they share a round and UTC operation time. The helper gives each new addition a stable UUID `event_id`. Keep it for retries. The first personal push records `published_at` separately. Use `--at` for a known effective time. Verify the staged log and replace the local log against the same source state. Report created or reused template IDs and their local paths.
@@ -165,39 +178,35 @@ Templates with English assessment summaries can be evaluated and recommended for
 
 For a full legacy-library migration, first preview and then apply:
 
-`python3 scripts/reclassify_subjects.py --library "$DESIGNX_ROOT"`
+`python scripts/reclassify_subjects.py --library "DESIGNX_ROOT"`
 
-`python3 scripts/reclassify_subjects.py --library "$DESIGNX_ROOT" --apply`
+`python scripts/reclassify_subjects.py --library "DESIGNX_ROOT" --apply`
 
 The migration creates a ZIP backup and JSONL before/after audit under `.taxonomy-migrations/subject-v5/` in the library root, refreshes generated Template Skills, and rebuilds the catalog. It preserves authored design instructions.
 
-For a Landingfolio import or repair, use one OCR sample per source site and propagate that service evidence to the site's Landing, Pricing, Login, Signup, About, and error-page variants. Preview and then apply:
+For a Landingfolio import or repair, use one OCR sample per source site and propagate that service evidence to the site's Landing, Pricing, Login, Signup, About, and error-page variants. Supply UTF-8 JSON Lines containing `path` and `text` from an available OCR tool. The optional [Python OCR helper](scripts/extract_ocr.py) uses local Tesseract with installed language data and Pillow on Windows, macOS and Linux. [Apple Vision](scripts/extract_ocr.swift) is an optional macOS alternative. Review any rows containing `error` before applying the migration.
 
-`python3 scripts/reclassify_landingfolio.py --source <landingfolio_catalog> --library "$DESIGNX_ROOT"`
+`python scripts/extract_ocr.py --lang chi_sim+eng --top-fraction 0.5 --output "ocr-evidence.jsonl" "FIRST_IMAGE" "SECOND_IMAGE"`
 
-`python3 scripts/reclassify_landingfolio.py --source <landingfolio_catalog> --library "$DESIGNX_ROOT" --apply`
+Preview the migration using `python scripts/reclassify_landingfolio.py --source "LANDINGFOLIO_CATALOG" --library "DESIGNX_ROOT" --ocr-evidence "ocr-evidence.jsonl"`. Add `--apply` to the same arguments for an approved migration.
 
 This migration must report zero vendor-pattern Subjects, zero non-semantic Subjects, and zero leaves over 10. It writes a text-only ZIP backup and a JSONL before/after audit under `.taxonomy-migrations/landingfolio-service-subject-v1/` in the library root, updates affected metadata and Template Skills, rewrites Landingfolio candidate records, prunes obsolete Subject vocabulary, and rebuilds the catalog. Re-run the preview after apply; `changed_templates` must be `0`.
 
-Use `scripts/rebuild_catalog_facets.py --library "$DESIGNX_ROOT"` to preview a catalog rebuild from metadata, then add `--apply`. Use `scripts/refine_domain.py` only when a broad Domain itself is wrong; refine detailed distinctions primarily through Subject.
+Use `python scripts/rebuild_catalog_facets.py --library "DESIGNX_ROOT"` to preview a catalog rebuild from metadata, then add `--apply`. Use `scripts/refine_domain.py` only when a broad Domain itself is wrong; refine detailed distinctions primarily through Subject.
 
 ## Retrieve
 
 **Search the selected `catalog.json` with its matching SQLite index.** The catalog covers templates whose files are already downloaded and templates available from their recorded source. Set `CATALOG` to the user-supplied path or default to `$DESIGNX_ROOT/catalog.json`. Use `--catalog` without `--local-only` for ordinary recommendations. Reserve searches limited to downloaded files for an explicit offline or local-files-only request, or as a disclosed fallback when the required catalog cannot be obtained.
 
-```bash
-python3 scripts/search_catalog.py --catalog "$CATALOG" \
-  --type "Poster" --scenario "E-commerce & Retail Marketing" \
-  --purpose "Product Promotion & Sales" --domain "Consumer Electronics" \
-  --subject "Apple iPhone" --visual-style "Modern" --color-palette "Blue" \
-  --query "feature comparison" --limit 20
+```text
+python scripts/search_catalog.py --catalog "CATALOG" --type "Poster" --scenario "E-commerce & Retail Marketing" --purpose "Product Promotion & Sales" --domain "Consumer Electronics" --subject "Apple iPhone" --visual-style "Modern" --color-palette "Blue" --query "feature comparison" --limit 20
 ```
 
 Use relevant Type and Scenario filters, then broaden to related labels if the first pass misses plausible candidates. Repeat `--visual-style` or `--color-palette` for OR matching. A broad Subject filter also matches refined Subject children recorded under that family.
 
-If the default catalog is missing, use [`dx clone`](../DX-command/commands/clone/SKILL.md) to obtain verified library records. If the default catalog has no usable candidate, search the applicable Hugging Face dataset's current catalog at a pinned revision in the revision cache. Keep an explicitly supplied catalog in scope. Use [`dx sync-local`](../DX-command/SyncLocalFromOfficial/SKILL.md) for requested official updates.
+If the default catalog is missing, use [`dx clone`](../DX-hf-command/commands/clone/SKILL.md) to obtain verified library records. If the default catalog has no usable candidate, search the selected Dataset's current catalog at a pinned revision in the revision cache. Keep an explicitly supplied catalog in scope. Use [`dx sync-local`](../DX-hf-command/SyncLocalFromOfficial/SKILL.md) for requested official updates.
 
-**Resolve files after identifying candidates.** For each candidate, look first in the selected library's `items/` tree, then for verified extracted folders and ZIPs in the checkout's `.designx-cache/`. Confirm that `SKILL.en.md`, `metadata.json`, and all ordered `reference_assets` are readable and belong to the requested template. If files needed for review or generation are missing, fetch them from the item's pinned source, honoring any catalog overrides in the [Dataset protocol](../DX-command/designx-dataset-release/references/protocol.md#template-access). Fetch a shortlisted remote candidate even when another candidate is already available locally. For an exact ID or path, resolve that item directly and apply the same file checks and retrieval order.
+**Resolve files after identifying candidates.** For each candidate, look first in the selected library's `items/` tree, then for verified extracted folders and ZIPs in the checkout's `.designx-cache/`. Confirm that `SKILL.en.md`, `metadata.json`, and all ordered `reference_assets` are readable and belong to the requested template. If files needed for review or generation are missing, fetch them from the item's pinned source, honoring any catalog overrides in the [Dataset protocol](../DX-hf-command/designx-dataset-release/references/protocol.md#template-access). Fetch a shortlisted remote candidate even when another candidate is already available locally. For an exact ID or path, resolve that item directly and apply the same file checks and retrieval order.
 
 Stage downloaded ZIPs under `$DESIGNX_ROOT/.designx-cache/<full-commit>/bundles/` and check that each file belongs under the expected `items/<type>/<template-id>/` path. Install verified templates for the default library into the checkout's `items/` tree. For an explicit alternate catalog, reuse assets relative to it or resolve verified assets by their pinned source. Use the directory containing the resolved `items/` tree for preference recording. Remove temporary download ZIPs after validation and installation. Keep the three working library records at the checkout root.
 
@@ -206,7 +215,7 @@ Stage downloaded ZIPs under `$DESIGNX_ROOT/.designx-cache/<full-commit>/bundles/
 Resolve a confirmed option against the numbered list for the current brief. If it could refer to multiple lists or templates, ask which template the user means. For an exact Template Skill path or ID supplied as the desired choice, use the catalog indicated by the path, the request, or the previous recommendation. For a standalone ID without a catalog in context, use the default catalog. Inspect the chosen references and record the confirmed choice as described below.
 
 1. Identify the communication goal, audience, required content and assets, format, aspect ratio, and page count. Map the brief to the catalog's canonical Type, Scenario, and Purpose so later choices can be summarized by context. [Research the brief](#research-the-brief) during recommendation when factual or visual source material affects template fit.
-2. Build one comparison batch of up to 17 distinct candidates from the [full catalog search](#retrieve). Start with `search_catalog.py --catalog "$CATALOG" --limit 20`, increasing the limit or broadening labels when more candidates merit review. Shortlist by fit across the catalog, then reuse or fetch each candidate's files for visual review. If a shortlisted candidate's files are unavailable, check the next suitable match and report any retrieval gaps that affect the recommendations.
+2. Build one comparison batch of up to 17 distinct candidates from the [full catalog search](#retrieve). Start with `python scripts/search_catalog.py --catalog "CATALOG" --limit 20`, increasing the limit or broadening labels when more candidates merit review. Shortlist by fit across the catalog, then reuse or fetch each candidate's files for visual review. If a shortlisted candidate's files are unavailable, check the next suitable match and report any retrieval gaps that affect the recommendations.
 3. Read each candidate's `metadata.json` and make a labeled contact sheet from the reference images. For multi-page templates, include representative pages that show the layouts the brief needs. Compare composition, headline area, and space for the actual copy across the sheet. Open individual reference images when details affect the ranking. Resolve each `reference_assets` entry relative to the template's `assets/` folder. For image generation, require a readable `SKILL.en.md` and exclude templates whose metadata sets `generation_ready` to `false` or `rendering_method` to `python`. Save the full reading of the selected `SKILL.en.md` for generation.
 
    - **Layout.** Check the grid, alignment, reading order, focal points, and placement of text and images. Match those roles to the content the user needs to communicate.
@@ -228,20 +237,19 @@ For a multi-page deliverable, judge coverage across the planned pages when choos
 
 After finalizing the current-brief ranking, read the summary once for the brief's Type, Scenario, and Purpose. Skip the read when the user asks for request-only recommendations.
 
-```bash
-python3 "$PREFERENCE_SKILL_DIR/scripts/preference_memory.py" --db "$PREFERENCE_DB" read \
-  --type "$BRIEF_TYPE" --scenario "$BRIEF_SCENARIO" --purpose "$BRIEF_PURPOSE"
+```text
+python "../summarize-design-preferences/scripts/preference_memory.py" --db "PREFERENCE_DB" read --type "BRIEF_TYPE" --scenario "BRIEF_SCENARIO" --purpose "BRIEF_PURPOSE"
 ```
 
 Reuse the observed features from visual review. For each candidate, pass `visual_style` from `metadata.visual_styles`, `color_palette` from `metadata.color_palettes`, and `layout` from `metadata.structure.forms` when available. Add verified visual features under the same keys used by the preference Skill. Use equivalent known labels where the source actually supports them.
 
-Pass one JSON object on stdin to `python3 scripts/compose_recommendations.py`. Set `request_ranked` to the independent ranking with the six locked choices first. Each row has `id` (the catalog path), `full_match` (a boolean), and optional `traits` (a mapping from facet names to lists of labels). Set `preference_eligible` to `false` for a candidate whose adaptation would be impractical or materially heavier than other options at the same fit level. Set `preference_summary` to the output from the read command.
+Pass one UTF-8 JSON object on stdin to `python scripts/compose_recommendations.py` or supply a file with `--input "RANKING_JSON"`. Set `request_ranked` to the independent ranking with the six locked choices first. Each row has `id` (the catalog path), `full_match` (a boolean), and optional `traits` (a mapping from facet names to lists of labels). Set `preference_eligible` to `false` for a candidate whose adaptation would be impractical or materially heavier than other options at the same fit level. Set `preference_summary` to the output from the read command.
 
 The composer preserves the first 6 current-brief choices and uses the next 4 slots for distinct, eligible candidates with positive evidence from confirmed history. Rank the history-based candidates by fit tier first and then by preference score. The score uses the strongest matching historical label in each facet plus the count for the exact template. An adaptable near match may fill a history-based slot when there are too few full matches with positive history. Keep full matches ahead of near matches in the displayed list. Fill unused preference slots from the current-brief ranking. Omit `preference_summary` when the user requests current-brief-only recommendations or no summary is available. Use `request_count`, `preference_count`, and each entry's `basis` and `preference_evidence` to report the actual split and reasons.
 
 ### Update memory after the user chooses
 
-Keep the library path, catalog path and Hugging Face revision when used, the numbered result-to-path mapping, brief context, and verified visual traits with the recommendation turn. Use the current request turn ID or generate one UUID for the list so later replies such as “use option 3” refer to a stable selection event. When the user makes a confirmed choice, load `SKILL.md` in `PREFERENCE_SKILL_DIR` and run its record command on the library host. Pass `--db "$PREFERENCE_DB"` and use `--library` for the folder whose `items/` tree contains the resolved template. For the default library this is the checkout root. Pass the library-relative template path and saved observations before proceeding with any requested generation. A best recommendation is the agent's proposal until the user confirms it.
+Keep the library path, catalog path and Dataset platform and revision when used, the numbered result-to-path mapping, brief context, and verified visual traits with the recommendation turn. Use the current request turn ID or generate one UUID for the list so later replies such as “use option 3” refer to a stable selection event. When the user makes a confirmed choice, load `SKILL.md` in `PREFERENCE_SKILL_DIR` and run its record command on the library host. Pass `--db "PREFERENCE_DB"` and use `--library` for the folder whose `items/` tree contains the resolved template. For the default library this is the checkout root. Pass the library-relative template path and saved observations before proceeding with any requested generation. A best recommendation is the agent's proposal until the user confirms it.
 
 ## Research the brief
 

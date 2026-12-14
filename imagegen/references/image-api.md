@@ -67,7 +67,7 @@ Model-specific note for `input_fidelity`:
 
 > DesignX copy. The alpha-extraction command below runs from the library root.
 
-`gpt-image-2` does not currently support the Image API `background=transparent` parameter. For this model, a flat chroma-key background followed by local alpha extraction with `python3 imagegen/scripts/remove_chroma_key.py` can produce a usable cutout when the subject has clean edges and avoids the key color.
+`gpt-image-2` does not currently support the Image API `background=transparent` parameter. For this model, a flat chroma-key background followed by local alpha extraction with `python -X utf8 imagegen/scripts/remove_chroma_key.py` can produce a usable cutout when the subject has clean edges and avoids the key color.
 
 For native transparency, use `gpt-image-1.5` with `background=transparent` and a format such as `png` or `webp`. If the user selected a different model, ask before changing it. Validate the output's alpha channel and edges.
 

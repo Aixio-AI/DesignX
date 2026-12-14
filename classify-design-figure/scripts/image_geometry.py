@@ -1,7 +1,6 @@
 """Exact display geometry for preserved images; ratios always mean width:height."""
 from math import gcd
 import re
-from PIL import Image
 
 ORIENTATION_ZH = {'portrait': '竖版', 'landscape': '横版', 'square': '方形'}
 
@@ -22,6 +21,8 @@ def canonical_ratio(value):
     return value
 
 def measure_assets(named_paths):
+    from PIL import Image
+
     geometry = []
     for name, path in named_paths:
         with Image.open(path) as image:

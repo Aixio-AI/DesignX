@@ -5,9 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
-import shutil
 import zipfile
 from collections import Counter, defaultdict
 from datetime import datetime
@@ -15,6 +13,7 @@ from pathlib import Path
 
 from archive_template import TEMPLATE_SKILL_FILENAME, find_or_add, norm, refresh_generated_skill
 from taxonomy_rules import ascii_tag, evidence_text, retag_metadata
+from library_paths import archive_lock, checked_child, configure_utf8, install_new, metadata_files, template_directory
 
 
 SCHEMA_VERSION = "5.0"
@@ -1157,7 +1156,7 @@ def fail(message):
 
 def load_json(path):
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, json.JSONDecodeError) as exc:
         fail(f"cannot read {path}: {exc}")
 
@@ -1703,7 +1702,7 @@ def top(counter, limit=30):
 
 
 def classify_all(library, old_catalog, apply, subject_plan, split_stats, audit_handle=None):
-    metadata_paths = sorted((library / "items").rglob("metadata.json"))
+    metadata_paths = sorted(metadata_files(library))
     if not metadata_paths:
         fail("no Template Skill metadata found")
 
@@ -1761,7 +1760,7 @@ def classify_all(library, old_catalog, apply, subject_plan, split_stats, audit_h
                 "content": title[:220],
             })
 
-        skill_file = item_dir / TEMPLATE_SKILL_FILENAME
+        skill_file = checked_child(item_dir, TEMPLATE_SKILL_FILENAME)
         if not skill_file.is_file():
             missing_skills.append(skill_path)
         for name in updated["reference_assets"]:
@@ -1830,11 +1829,11 @@ def classify_all(library, old_catalog, apply, subject_plan, split_stats, audit_h
 def backup_library(library, migration_dir, metadata_paths):
     backup = migration_dir / "before-subject-v5.zip"
     with zipfile.ZipFile(backup, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
-        catalog_path = library / "catalog.json"
+        catalog_path = checked_child(library, "catalog.json")
         archive.write(catalog_path, "catalog.json")
         for index, metadata_path in enumerate(metadata_paths, 1):
             archive.write(metadata_path, metadata_path.relative_to(library).as_posix())
-            skill_path = metadata_path.parent / TEMPLATE_SKILL_FILENAME
+            skill_path = checked_child(metadata_path.parent, TEMPLATE_SKILL_FILENAME)
             if skill_path.is_file():
                 archive.write(skill_path, skill_path.relative_to(library).as_posix())
             if index % 10000 == 0:
@@ -1859,10 +1858,7 @@ def sync_candidate_records(library, migration_dir):
 
     backup = migration_dir / "candidate-records-before-subject-v5.jsonl"
     if not backup.exists():
-        try:
-            os.link(candidate_path, backup)
-        except OSError:
-            shutil.copy2(candidate_path, backup)
+        install_new(candidate_path, backup)
 
     facets = {
         "type": lambda m: [m["type"]],
@@ -1885,7 +1881,7 @@ def sync_candidate_records(library, migration_dir):
             row = json.loads(line)
             skill_path = source_paths.get(row.get("source_key"))
             if skill_path:
-                metadata = load_json(library / skill_path / "metadata.json")
+                metadata = load_json(checked_child(template_directory(library, skill_path), "metadata.json"))
                 record = row.setdefault("record", {})
                 for key in (
                     "type", "scenario", "purpose", "domain", "subject", "subject_path",
@@ -1909,16 +1905,23 @@ def main():
     parser.add_argument("--library", required=True, type=Path)
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
+    args.library = args.library.expanduser().resolve()
+    if not args.apply:
+        return run(args)
+    with archive_lock(args.library):
+        return run(args)
 
-    library = args.library.resolve()
-    catalog_path = library / "catalog.json"
+
+def run(args):
+    library = args.library
+    catalog_path = checked_child(library, "catalog.json")
     old_catalog = load_json(catalog_path)
     source_schema = old_catalog.get("_meta", {}).get("schema_version")
     if source_schema not in {"4.0", "5.0"}:
         fail("catalog must use schema_version 4.0 or 5.0")
 
     if not args.apply:
-        metadata_paths = sorted((library / "items").rglob("metadata.json"))
+        metadata_paths = sorted(metadata_files(library))
         subject_plan, split_stats = plan_leaf_splits(metadata_paths)
         _, summary = classify_all(
             library, old_catalog, apply=False, subject_plan=subject_plan, split_stats=split_stats,
@@ -1929,7 +1932,7 @@ def main():
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     migration_dir = library / ".taxonomy-migrations" / "subject-v5" / stamp
     migration_dir.mkdir(parents=True, exist_ok=False)
-    metadata_paths = sorted((library / "items").rglob("metadata.json"))
+    metadata_paths = sorted(metadata_files(library))
     backup = backup_library(library, migration_dir, metadata_paths)
     subject_plan, split_stats = plan_leaf_splits(metadata_paths)
     if split_stats["over_limit_leaf_count"]:
@@ -1956,4 +1959,5 @@ def main():
 
 
 if __name__ == "__main__":
+    configure_utf8()
     main()

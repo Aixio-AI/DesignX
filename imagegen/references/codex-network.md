@@ -1,33 +1,10 @@
-# Codex network approvals / sandbox notes
+# Network access for image providers
 
-Read this reference when a selected external image API needs outbound network access and the environment blocks the request.
+Run the offline status check and a dry run first. These work in a local terminal, an IDE, a container or a framework process with access to the DesignX files. For paths and examples see [provider setup](providers.md).
 
-This guidance is intentionally isolated from `SKILL.md` because it can vary by environment and may become stale. Prefer the defaults in your environment when in doubt.
+For a live request check the capabilities of the actual host. Codex, Claude Code, an MCP server and other runners may have different filesystem and network permissions. A browser session with network access does not guarantee the tool process has it.
 
-## Why am I asked to approve image generation calls?
-An external image adapter must reach its configured provider endpoint. Some Codex setups disable outbound access or require approval before networked commands run.
-
-## Important note about approvals vs network
-- `--ask-for-approval never` suppresses approval prompts.
-- It does **not** by itself enable network access.
-- In `workspace-write`, network access still depends on your Codex configuration (for example `[sandbox_workspace_write] network_access = true`).
-
-## How do I reduce repeated approval prompts?
-If you trust the repo and want fewer prompts, use a configuration or profile that both:
-- enables network for the sandbox mode you plan to use
-- sets an approval policy that matches your risk tolerance
-
-Example `~/.codex/config.toml` pattern:
-
-```toml
-approval_policy = "on-request"
-sandbox_mode = "workspace-write"
-
-[sandbox_workspace_write]
-network_access = true
-```
-
-If you want quieter automation after network is enabled, you can choose a stricter approval policy, but do that intentionally and with care.
-
-## Safety note
-Enabling network and reducing approvals lowers friction, but increases risk if you run untrusted code or work in an untrusted repository.
+- Verify that the selected endpoint and input files are accessible to the process performing the request. In a container or remote worker, a loopback address points to that worker.
+- Use the host's normal approval process for an authorized provider. Keep credentials in the selected process and keep prompts, reference images and account information private.
+- If access is blocked, report the blocked operation and provide the prepared prompt and settings. Keep host security and network policy unchanged.
+- For a timeout after submission, check the provider's job status before retrying. Never switch providers to work around a refusal.

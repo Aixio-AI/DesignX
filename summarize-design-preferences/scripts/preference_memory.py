@@ -10,10 +10,16 @@ from pathlib import Path
 import re
 import sqlite3
 import stat
+import subprocess
+import sys
 import unicodedata
 
 
 DEFAULT_LIBRARY = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(DEFAULT_LIBRARY / "skills" / "designx" / "scripts"))
+from portable_files import checked_child, is_portable_path, sqlite_read_uri
+from stdio_utf8 import configure_utf8
+
 DEFAULT_DB = DEFAULT_LIBRARY / ".designx-state" / "preferences.sqlite3"
 FACETS = {
     "visual_style", "color_palette", "layout", "typography", "imagery",
@@ -46,8 +52,7 @@ def key(value):
 def template_path(value):
     parts = value.split("/")
     if (
-        len(parts) < 3 or parts[0] != "items" or "\\" in value
-        or any(part in ("", ".", "..") for part in parts)
+        len(parts) < 3 or parts[0] != "items" or not is_portable_path(value)
         or any(not char.isprintable() for char in value)
     ):
         raise ValueError("Use a catalog-relative template path under items/")
@@ -55,18 +60,12 @@ def template_path(value):
 
 
 def inspected_traits(library, selected, flags):
-    item_root = (library / "items").resolve()
-    directory = (library / selected).resolve()
-    if not directory.is_relative_to(item_root) or directory == item_root:
-        raise ValueError("Template path leaves the template library")
-    metadata = directory / "metadata.json"
-    skill = directory / "SKILL.en.md"
-    if not (
-        all(path.is_file() and path.resolve().is_relative_to(directory) for path in (metadata, skill))
-        and directory.relative_to(library.resolve()).as_posix() == selected
-    ):
+    directory = checked_child(library.resolve(), template_path(selected))
+    metadata = checked_child(directory, "metadata.json")
+    skill = checked_child(directory, "SKILL.en.md")
+    if not all(path.is_file() for path in (metadata, skill)):
         raise ValueError("Template path must identify an existing canonical catalog entry")
-    data = json.loads(metadata.read_text(encoding="utf-8"))
+    data = json.loads(metadata.read_text(encoding="utf-8-sig"))
     if not isinstance(data, dict) or data.get("id") != directory.name:
         raise ValueError("Template metadata does not match the selected catalog entry")
 
@@ -95,13 +94,56 @@ def inspected_traits(library, selected, flags):
     return {facet: [tags[k] for k in sorted(tags)] for facet, tags in sorted(values.items())}
 
 
-def check_database(path):
+def check_windows_privacy(directory, database=None):
+    """Check the state directory (including future SQLite journals) and any existing database."""
+    if not os.environ.get("SystemRoot"):
+        raise ValueError("Cannot locate the Windows system directory to check private storage")
+    powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    # Windows reports synthetic Unix modes. Inspect the DACL without changing it.
+    script = """
+    $ErrorActionPreference = "Stop"
+    $sidType = [System.Security.Principal.SecurityIdentifier]
+    $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    # Current user, Owner Rights, SYSTEM and local Administrators.
+    $allowed = $user, "S-1-3-4", "S-1-5-18", "S-1-5-32-544"
+    foreach ($path in $env:DX_STATE_DIR, $env:DX_STATE_FILE) {
+        if (!$path) { continue }
+        if ([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint) { exit 1 }
+        $acl = [IO.File]::GetAccessControl($path)
+        if ($acl.GetOwner($sidType).Value -ne $user) { exit 1 }
+        $rules = $acl.GetAccessRules($true, $true, $sidType)
+        if (!$rules.Count) { exit 1 }
+        foreach ($rule in $rules) {
+            if ($rule.AccessControlType -eq "Allow" -and $rule.IdentityReference.Value -notin $allowed) {
+                exit 1
+            }
+        }
+    }
+    """
+    result = subprocess.run(
+        [powershell, "-NoProfile", "-NonInteractive", "-Command", script],
+        env={**os.environ, "DX_STATE_DIR": str(directory), "DX_STATE_FILE": str(database or "")},
+        capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    if result.returncode:
+        raise ValueError(f"Could not verify private, user-owned Windows storage at {directory}")
+
+
+def check_database(path, *, for_write=False):
     """Existing state must be private and stored as a regular file."""
+    if path.parent.is_symlink():
+        raise ValueError("Preference storage must use a regular directory")
     try:
         info = path.lstat()
     except FileNotFoundError:
+        if for_write and os.name == "nt":
+            check_windows_privacy(path.parent)
         return False
-    if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or info.st_uid != os.geteuid():
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError("Preference database must be a regular file")
+    if os.name == "nt":
+        check_windows_privacy(path.parent, path)
+    elif info.st_mode & 0o077 or info.st_uid != os.geteuid():
         raise ValueError("Preference database must be a private, owner-controlled regular file")
     return True
 
@@ -160,8 +202,8 @@ def record(database, library, context, args):
     selected = template_path(args.template_path)
     identity = (*(key(context[field]) for field in ("type", "scenario", "purpose")), selected)
     database.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    check_database(database)
-    with closing(sqlite3.connect(database.as_uri() + "?mode=rwc", uri=True, timeout=15)) as connection:
+    check_database(database, for_write=True)
+    with closing(sqlite3.connect(database, timeout=15)) as connection:
         with connection:
             connection.execute("BEGIN IMMEDIATE")
             connection.execute(SCHEMA)
@@ -207,10 +249,13 @@ def main():
     try:
         context = {field: label(getattr(args, field)) for field in ("type", "scenario", "purpose")}
         if args.command == "record":
-            os.umask(0o077)
-            result = record(database, args.library.expanduser(), context, args)
+            old_mask = os.umask(0o077)
+            try:
+                result = record(database, args.library.expanduser(), context, args)
+            finally:
+                os.umask(old_mask)
         elif check_database(database):
-            with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=15)) as connection:
+            with closing(sqlite3.connect(sqlite_read_uri(database), uri=True, timeout=15)) as connection:
                 result = summarize(connection, context)
         else:
             result = summarize(None, context)
@@ -220,4 +265,5 @@ def main():
 
 
 if __name__ == "__main__":
+    configure_utf8()
     main()

@@ -9,7 +9,6 @@ asset naming, hard-link preservation, metadata, and generated Template Skill.
 from __future__ import annotations
 
 import argparse
-import fcntl
 import json
 import os
 import re
@@ -42,6 +41,7 @@ from archive_template import (
 )
 from backfill_visual_facets import aggregate_images, choose_palettes
 from taxonomy_rules import retag_metadata
+from library_paths import archive_lock, checked_child, configure_utf8, metadata_files, template_directory
 
 
 ImageFile.LOAD_TRUNCATED_IMAGES = True
@@ -775,9 +775,9 @@ def load_entries(source_root, normal_manifest, extra_manifest):
 def create_item(library, record, images, digest):
     template_id = f"tpl-{digest[:20]}"
     skill_path = f"items/{slug(record['type'])}/{template_id}"
-    item_dir = library / skill_path
+    item_dir = template_directory(library, skill_path)
     if item_dir.exists():
-        metadata_path = item_dir / "metadata.json"
+        metadata_path = checked_child(item_dir, "metadata.json")
         if metadata_path.is_file():
             metadata = load_json(metadata_path)
             if existing_hash(library, skill_path, metadata) == digest:
@@ -852,19 +852,18 @@ def main():
     parser.add_argument("--checkpoint-every", type=int, default=1000)
     args = parser.parse_args()
 
-    library = args.library.resolve()
+    library = args.library.expanduser().resolve()
     if not args.apply:
         return run(args, library)
-    with (library / ".archive.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with archive_lock(library):
         return run(args, library)
 
 
 def run(args, library):
-    source_root = args.source.resolve()
+    source_root = args.source.expanduser().resolve()
     normal_manifest = (args.manifest or source_root / "manifest.json").resolve()
     extra_manifest = (args.extra_manifest or source_root / "extra_manifest.json").resolve()
-    catalog_path = library / "catalog.json"
+    catalog_path = checked_child(library, "catalog.json")
     catalog = load_json(catalog_path)
     if catalog.get("_meta", {}).get("schema_version") != "5.0":
         raise SystemExit("ERROR: target catalog must use schema 5.0")
@@ -945,7 +944,7 @@ def run(args, library):
     digest_to_path = {}
     metadata_by_path = {}
     repaired_at_start = 0
-    for metadata_path in sorted((library / "items").rglob("metadata.json")):
+    for metadata_path in sorted(metadata_files(library)):
         metadata = load_json(metadata_path)
         skill_path = metadata_path.parent.relative_to(library).as_posix()
         metadata_by_path[skill_path] = metadata
@@ -1061,4 +1060,5 @@ def run(args, library):
 
 
 if __name__ == "__main__":
+    configure_utf8()
     main()

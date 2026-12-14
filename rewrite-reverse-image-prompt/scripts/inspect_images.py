@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Iterable
 
 try:
-    from PIL import Image, ImageFilter, ImageStat
+    from PIL import Image, ImageFilter, ImageOps, ImageStat
 except ImportError as exc:  # pragma: no cover
     raise SystemExit("Pillow is required: python -m pip install Pillow") from exc
 
@@ -30,7 +30,8 @@ def collect(paths: Iterable[str]) -> list[Path]:
     for raw in paths:
         path = Path(raw).expanduser()
         if path.is_dir():
-            files.extend(p for p in sorted(path.iterdir()) if p.suffix.lower() in SUPPORTED)
+            files.extend(p for p in sorted(path.iterdir(), key=lambda p: p.name)
+                         if p.suffix.lower() in SUPPORTED and p.is_file() and not p.is_symlink())
         elif path.is_file() and path.suffix.lower() in SUPPORTED:
             files.append(path)
         else:
@@ -81,7 +82,8 @@ def accent_palette(image: Image.Image, colors: int) -> list[dict[str, object]]:
     rgb = image.convert("RGB")
     rgb.thumbnail((512, 512))
     selected = []
-    for pixel in rgb.getdata():
+    pixels = rgb.get_flattened_data() if hasattr(rgb, "get_flattened_data") else rgb.getdata()
+    for pixel in pixels:
         high, low = max(pixel), min(pixel)
         if high < 118 or (high - low >= 22 and low < 242):
             selected.append(pixel)
@@ -96,15 +98,13 @@ def edge_density(image: Image.Image) -> float:
     gray = image.convert("L")
     gray.thumbnail((640, 640))
     edges = gray.filter(ImageFilter.FIND_EDGES)
-    values = list(edges.getdata())
-    if not values:
-        return 0.0
-    return round(sum(value >= 24 for value in values) / len(values), 4)
+    hits = sum(edges.histogram()[24:])
+    return round(hits / max(1, edges.width * edges.height), 4)
 
 
 def inspect(path: Path, colors: int) -> dict[str, object]:
     with Image.open(path) as source:
-        image = source.copy()
+        image = ImageOps.exif_transpose(source)
         width, height = image.size
         rgb = image.convert("RGB")
         stat = ImageStat.Stat(rgb)
@@ -159,4 +159,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "skills" / "designx" / "scripts"))
+    from stdio_utf8 import configure_utf8
+    configure_utf8()
     raise SystemExit(main())

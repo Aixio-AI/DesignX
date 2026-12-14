@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Compose a request ranking and preferences from one inspected candidate pool."""
 
+import argparse
 import json
+from pathlib import Path
 import sys
 import unicodedata
+
+from library_paths import configure_utf8
 
 
 RECOMMENDATION_LIMIT = 10
@@ -185,9 +189,14 @@ def compose_recommendations(payload):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, help="UTF-8 request JSON file (default: stdin)")
+    args = parser.parse_args()
     try:
-        result = compose_recommendations(json.load(sys.stdin))
-    except ValueError as error:
+        payload = (json.loads(args.input.expanduser().read_text(encoding="utf-8-sig"))
+                   if args.input else json.load(sys.stdin))
+        result = compose_recommendations(payload)
+    except (ValueError, OSError) as error:
         print(f"compose_recommendations: {error}", file=sys.stderr)
         return 2
     json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
@@ -196,4 +205,5 @@ def main():
 
 
 if __name__ == "__main__":
+    configure_utf8(stdin=True)
     sys.exit(main())

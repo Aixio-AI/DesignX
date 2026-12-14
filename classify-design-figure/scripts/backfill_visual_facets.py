@@ -14,6 +14,7 @@ from pathlib import Path
 from PIL import Image, ImageFilter, ImageStat
 
 from archive_template import TEMPLATE_SKILL_FILENAME, is_generated_skill
+from library_paths import archive_lock, checked_child, configure_utf8, metadata_files
 
 
 VISUAL_STYLES = (
@@ -34,7 +35,7 @@ def fail(message):
 
 def load_json(path):
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, json.JSONDecodeError) as exc:
         fail(f"cannot read {path}: {exc}")
 
@@ -46,13 +47,13 @@ def write_json_atomic(path, payload):
 
 
 def image_paths(item_dir, metadata):
-    assets_dir = item_dir / "assets"
+    assets_dir = checked_child(item_dir, "assets")
     named = metadata.get("reference_assets", [])
-    paths = [assets_dir / name for name in named if isinstance(name, str)]
+    paths = [checked_child(assets_dir, name) for name in named]
     if paths and all(path.is_file() for path in paths):
         return paths
     return sorted(
-        path for path in assets_dir.rglob("*")
+        checked_child(assets_dir, path.relative_to(assets_dir).as_posix()) for path in assets_dir.rglob("*")
         if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES
     )
 
@@ -317,10 +318,17 @@ def main():
     parser.add_argument("--overwrite", action="store_true")
     parser.add_argument("--sample-size", type=int, default=4)
     args = parser.parse_args()
+    args.library = args.library.expanduser().resolve()
+    if not args.apply:
+        return run(args)
+    with archive_lock(args.library):
+        return run(args)
 
-    library = args.library.resolve()
+
+def run(args):
+    library = args.library
     validate_catalog(load_json(library / "catalog.json"))
-    metadata_paths = sorted((library / "items").rglob("metadata.json"))
+    metadata_paths = sorted(metadata_files(library))
     if not metadata_paths:
         fail("no template metadata found")
 
@@ -336,7 +344,7 @@ def main():
             metrics = aggregate_images(paths)
             palettes = choose_palettes(metrics, metadata)
             styles = choose_visual_styles(metadata, metrics, palettes)
-            skill_path = item_dir / TEMPLATE_SKILL_FILENAME
+            skill_path = checked_child(item_dir, TEMPLATE_SKILL_FILENAME)
             skill_text = skill_path.read_text(encoding="utf-8")
             updated_skill = None
             if is_generated_skill(skill_text, metadata["id"]):
@@ -354,7 +362,7 @@ def main():
                 "metrics": metrics,
             })
         except (OSError, ValueError, SystemExit) as exc:
-            failures.append({"path": str(metadata_path.relative_to(library)), "error": str(exc)})
+            failures.append({"path": metadata_path.relative_to(library).as_posix(), "error": str(exc)})
         if index % 100 == 0:
             print(f"inspected {index}/{len(metadata_paths)}", flush=True)
 
@@ -366,7 +374,7 @@ def main():
     palette_counts = Counter(value for item in results for value in item["color_palettes"])
     samples = defaultdict(list)
     for item in results:
-        relative = str(item["metadata_path"].parent.relative_to(library))
+        relative = item["metadata_path"].parent.relative_to(library).as_posix()
         for value in item["visual_styles"] + item["color_palettes"]:
             if len(samples[value]) < max(args.sample_size, 0):
                 samples[value].append(relative)
@@ -409,4 +417,5 @@ def main():
 
 
 if __name__ == "__main__":
+    configure_utf8()
     main()

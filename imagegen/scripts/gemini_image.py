@@ -13,7 +13,10 @@ import sys
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from image_output import save_image
+if __package__:
+    from .image_output import save_image, utf8_console
+else:
+    from image_output import save_image, utf8_console
 
 
 DEFAULT_MODEL = "gemini-nano-banana-3"
@@ -40,7 +43,7 @@ def _image_part(path: Path) -> dict[str, str]:
 
 
 def _payload(args: argparse.Namespace, mime_type: str) -> dict:
-    prompt = args.prompt if args.prompt_file is None else args.prompt_file.read_text(encoding="utf-8")
+    prompt = args.prompt if args.prompt_file is None else args.prompt_file.read_text(encoding="utf-8-sig")
     if not prompt.strip():
         raise ValueError("The prompt is empty.")
     response_format = {"type": "image", "mime_type": mime_type}
@@ -151,4 +154,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    utf8_console()
     raise SystemExit(main())

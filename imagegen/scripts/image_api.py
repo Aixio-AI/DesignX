@@ -13,6 +13,11 @@ import subprocess
 import sys
 from urllib.parse import urlsplit
 
+if __package__:
+    from .image_output import utf8_console
+else:
+    from image_output import utf8_console
+
 
 SCRIPTS = Path(__file__).resolve().parent
 COMMANDS = ("generate", "edit", "generate-batch")
@@ -32,6 +37,9 @@ ADAPTERS = {
     ),
     "modelscope": Adapter(
         "modelscope_image.py", ("MODELSCOPE_API_KEY", "MODELSCOPE_TOKEN"), ("generate",)
+    ),
+    "compatible": Adapter(
+        "compatible_image.py", ("DESIGNX_IMAGE_API_KEY",), ("generate", "edit")
     ),
 }
 
@@ -64,11 +72,18 @@ class Profile:
             return self.api_key_file.is_file()
         return bool(self.configured_key(adapter))
 
+    def anonymous_local(self) -> bool:
+        return (
+            self.provider == "compatible"
+            and is_loopback(self.base_url or "")
+            and not (self.api_key or self.api_key_file or self.api_key_env)
+        )
+
     def credential(self, adapter: Adapter) -> str | None:
         if self.api_key_file is None:
             return self.configured_key(adapter)
         try:
-            key = self.api_key_file.read_text(encoding="utf-8").strip()
+            key = self.api_key_file.read_text(encoding="utf-8-sig").strip()
         except (OSError, UnicodeError):
             raise ProfileError("The configured api_key_file could not be read.") from None
         return validate_key(key, "api_key_file")
@@ -97,6 +112,10 @@ def optional_text(values: dict, name: str) -> str | None:
     return value.strip()
 
 
+def is_loopback(base_url: str) -> bool:
+    return urlsplit(base_url).hostname in {"localhost", "127.0.0.1", "::1"}
+
+
 def validate_base_url(base_url: str) -> None:
     invalid = (
         "base_url must be an HTTPS API URL or an HTTP loopback URL, "
@@ -108,7 +127,6 @@ def validate_base_url(base_url: str) -> None:
         port = url.port
     except ValueError:
         raise ProfileError(invalid) from None
-    loopback = hostname in {"localhost", "127.0.0.1", "::1"}
     if (
         not hostname
         or port == 0
@@ -118,7 +136,7 @@ def validate_base_url(base_url: str) -> None:
         or "#" in base_url
         or "\\" in base_url
         or any(ch.isspace() or not ch.isprintable() for ch in base_url)
-        or (url.scheme != "https" and not (url.scheme == "http" and loopback))
+        or (url.scheme != "https" and not (url.scheme == "http" and is_loopback(base_url)))
     ):
         raise ProfileError(invalid)
 
@@ -131,7 +149,7 @@ def load_profile(explicit_path: str | None) -> Profile | None:
         config_home = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config").expanduser()
         path = config_home / "designx" / "imagegen.json"
     try:
-        values = json.loads(path.read_text(encoding="utf-8"))
+        values = json.loads(path.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
         if not configured_path:
             return None
@@ -148,7 +166,7 @@ def load_profile(explicit_path: str | None) -> Profile | None:
     provider = optional_text(values, "provider")
     if provider is None or not re.fullmatch(r"[a-z][a-z0-9_-]*", provider):
         raise ProfileError(
-            "provider must be a lowercase identifier, such as openai, gemini, or modelscope."
+            "provider must be a lowercase identifier, such as openai, gemini, modelscope, or compatible."
         )
     model = optional_text(values, "model")
     if model is not None and any(ch.isspace() or not ch.isprintable() for ch in model):
@@ -158,6 +176,8 @@ def load_profile(explicit_path: str | None) -> Profile | None:
         raise ProfileError("prefer_api must be true or false.")
 
     base_url = optional_text(values, "base_url")
+    if provider == "compatible" and not base_url:
+        raise ProfileError("Set base_url explicitly for a compatible image endpoint.")
     if base_url is not None:
         if provider in {"gemini", "modelscope"}:
             raise ProfileError("The selected provider uses a fixed API endpoint.")
@@ -184,6 +204,8 @@ def print_status(profile: Profile | None) -> None:
         "model": profile.model if profile else None,
         "prefer_api": profile.prefer_api if profile else False,
         "credential_configured": profile.has_credential(adapter) if profile else False,
+        "anonymous_local": profile.anonymous_local() if profile else False,
+        "supported_commands": list(adapter.commands) if adapter else [],
     }
     print(json.dumps(status))
 
@@ -200,7 +222,7 @@ def run_adapter(profile: Profile, command: str, args: list[str]) -> int:
 
     needs_key = not any(arg in {"--dry-run", "-h", "--help"} for arg in args)
     key = profile.credential(adapter) if needs_key else None
-    if needs_key and key is None:
+    if needs_key and key is None and not profile.anonymous_local():
         raise ProfileError(f"Configure an API key for {profile.provider} before running the image API.")
 
     env = os.environ.copy()
@@ -209,6 +231,8 @@ def run_adapter(profile: Profile, command: str, args: list[str]) -> int:
             env.pop(name, None)
     if key is not None:
         env[adapter.key_vars[0]] = validate_key(key, "The API credential")
+    if profile.provider == "compatible":
+        env["DESIGNX_IMAGE_BASE_URL"] = profile.base_url
     if profile.provider == "openai":
         env.pop("OPENAI_LOG", None)
         if profile.base_url is None:
@@ -218,7 +242,9 @@ def run_adapter(profile: Profile, command: str, args: list[str]) -> int:
 
     has_model = any(arg == "--model" or arg.startswith("--model=") for arg in args)
     model_args = ["--model", profile.model] if profile.model and not has_model else []
-    invocation = [sys.executable, str(SCRIPTS / adapter.script), command, *model_args, *args]
+    # Always use UTF-8 for redirected streams, including Windows tool runners.
+    env["PYTHONIOENCODING"] = "utf-8"
+    invocation = [sys.executable, "-X", "utf8", str(SCRIPTS / adapter.script), command, *model_args, *args]
     if key is None:
         return subprocess.run(invocation, env=env, check=False).returncode
 
@@ -256,4 +282,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    utf8_console()
     raise SystemExit(main())

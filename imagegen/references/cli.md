@@ -13,23 +13,16 @@ Real API calls require **network access** + `OPENAI_API_KEY`. `--dry-run` does n
 
 ## CLI path
 
-From the DesignX library root, set an absolute path to the CLI:
+Run from the DesignX library root with the selected Python 3.11+ interpreter. Replace `python` with `.\.venv\Scripts\python.exe` on Windows or `.venv/bin/python` on macOS and Linux. For an external working directory, pass the absolute script path. Hosts that invoke functions can send the listed arguments as an array. For saved profiles and other image providers, use the [provider launcher](providers.md).
 
-```bash
-export IMAGE_GEN="$(pwd -P)/imagegen/scripts/image_gen.py"
-```
-
-Install dependencies into that environment with its package manager. In uv-managed environments, `uv pip install ...` remains the preferred path.
+Install dependencies with the same interpreter using `python -m pip install openai Pillow` or your environment's package manager.
 
 ## Quick start
 
 Dry-run (no API call; no network required; does not require the `openai` package):
 
-```bash
-python "$IMAGE_GEN" generate \
-  --prompt "Test" \
-  --out output/imagegen/test.png \
-  --dry-run
+```text
+python -X utf8 imagegen/scripts/image_gen.py generate --prompt "Test" --out output/imagegen/test.png --dry-run
 ```
 
 Notes:
@@ -38,25 +31,19 @@ Notes:
 
 Generate (requires `OPENAI_API_KEY` + network):
 
-```bash
-python "$IMAGE_GEN" generate \
-  --prompt "A cozy alpine cabin at dawn" \
-  --size 1024x1024 \
-  --out output/imagegen/alpine-cabin.png
+```text
+python -X utf8 imagegen/scripts/image_gen.py generate --prompt "A cozy alpine cabin at dawn" --size 1024x1024 --out output/imagegen/alpine-cabin.png
 ```
 
 Edit:
 
-```bash
-python "$IMAGE_GEN" edit \
-  --image input.png \
-  --prompt "Replace only the background with a warm sunset" \
-  --out output/imagegen/sunset-edit.png
+```text
+python -X utf8 imagegen/scripts/image_gen.py edit --image input.png --prompt "Replace only the background with a warm sunset" --out output/imagegen/sunset-edit.png
 ```
 
 ## Running the adapter directly
 
-Use the bundled CLI (`python "$IMAGE_GEN" ...`) after activating the correct environment. Direct examples use the OpenAI SDK's API environment variables.
+Use the bundled CLI (`python -X utf8 imagegen/scripts/image_gen.py ...`) after activating the correct environment. Direct examples use the OpenAI SDK's API environment variables.
 
 ## Defaults
 - Model: `gpt-image-2`
@@ -97,43 +84,26 @@ Popular `gpt-image-2` sizes:
 
 Fast draft:
 
-```bash
-python "$IMAGE_GEN" generate \
-  --prompt "A product thumbnail of a matte ceramic mug on a stone surface" \
-  --quality low \
-  --size 1024x1024 \
-  --out output/imagegen/mug-draft.png
+```text
+python -X utf8 imagegen/scripts/image_gen.py generate --prompt "A product thumbnail of a matte ceramic mug on a stone surface" --quality low --size 1024x1024 --out output/imagegen/mug-draft.png
 ```
 
 Final 2K landscape:
 
-```bash
-python "$IMAGE_GEN" generate \
-  --prompt "A polished landing-page hero image of a matte ceramic mug on a stone surface" \
-  --quality high \
-  --size 2048x1152 \
-  --out output/imagegen/mug-hero.png
+```text
+python -X utf8 imagegen/scripts/image_gen.py generate --prompt "A polished landing-page hero image of a matte ceramic mug on a stone surface" --quality high --size 2048x1152 --out output/imagegen/mug-hero.png
 ```
 
 4K landscape:
 
-```bash
-python "$IMAGE_GEN" generate \
-  --prompt "A detailed architectural visualization at golden hour" \
-  --size 3840x2160 \
-  --quality high \
-  --out output/imagegen/architecture-4k.png
+```text
+python -X utf8 imagegen/scripts/image_gen.py generate --prompt "A detailed architectural visualization at golden hour" --size 3840x2160 --quality high --out output/imagegen/architecture-4k.png
 ```
 
 Generate a native transparent PNG with `gpt-image-1.5`:
 
-```bash
-python "$IMAGE_GEN" generate \
-  --model gpt-image-1.5 \
-  --prompt "A clean product cutout on a transparent background" \
-  --background transparent \
-  --output-format png \
-  --out output/imagegen/product-cutout.png
+```text
+python -X utf8 imagegen/scripts/image_gen.py generate --model gpt-image-1.5 --prompt "A clean product cutout on a transparent background" --background transparent --output-format png --out output/imagegen/product-cutout.png
 ```
 
 ## Quality, input fidelity, and masks
@@ -145,14 +115,8 @@ These flags apply to the GPT Image adapter. Other providers expose their own con
 
 Example:
 
-```bash
-python "$IMAGE_GEN" edit \
-  --model gpt-image-1.5 \
-  --image input.png \
-  --prompt "Change only the background" \
-  --quality high \
-  --input-fidelity high \
-  --out output/imagegen/background-edit.png
+```text
+python -X utf8 imagegen/scripts/image_gen.py edit --model gpt-image-1.5 --image input.png --prompt "Change only the background" --quality high --input-fidelity high --out output/imagegen/background-edit.png
 ```
 
 Mask notes:
@@ -176,41 +140,27 @@ Mask notes:
 
 Generate with augmentation fields:
 
-```bash
-python "$IMAGE_GEN" generate \
-  --prompt "A minimal hero image of a ceramic coffee mug" \
-  --use-case "product-mockup" \
-  --style "clean product photography" \
-  --composition "wide product shot with usable negative space for page copy" \
-  --constraints "no logos, no text" \
-  --out output/imagegen/mug-hero.png
+```text
+python -X utf8 imagegen/scripts/image_gen.py generate --prompt "A minimal hero image of a ceramic coffee mug" --use-case "product-mockup" --style "clean product photography" --composition "wide product shot with usable negative space for page copy" --constraints "no logos, no text" --out output/imagegen/mug-hero.png
 ```
 
 Generate + also write a downscaled copy for fast web loading:
 
-```bash
-python "$IMAGE_GEN" generate \
-  --prompt "A cozy alpine cabin at dawn" \
-  --size 1024x1024 \
-  --downscale-max-dim 1024 \
-  --out output/imagegen/alpine-cabin.png
+```text
+python -X utf8 imagegen/scripts/image_gen.py generate --prompt "A cozy alpine cabin at dawn" --size 1024x1024 --downscale-max-dim 1024 --out output/imagegen/alpine-cabin.png
 ```
 
 Generate multiple prompts concurrently (async batch):
 
-```bash
-mkdir -p tmp/imagegen output/imagegen/batch
-cat > tmp/imagegen/prompts.jsonl << 'EOF'
+Save these two lines as a UTF-8 file at `tmp/imagegen/prompts.jsonl`.
+
+```jsonl
 {"prompt":"Cavernous hangar interior with a compact shuttle parked near the center","use_case":"stylized-concept","composition":"wide-angle, low-angle","lighting":"volumetric light rays through drifting fog","constraints":"no logos or trademarks; no watermark","size":"1536x1024"}
 {"prompt":"Gray wolf in profile in a snowy forest","use_case":"photorealistic-natural","composition":"eye-level","constraints":"no logos or trademarks; no watermark","size":"1024x1024"}
-EOF
+```
 
-python "$IMAGE_GEN" generate-batch \
-  --input tmp/imagegen/prompts.jsonl \
-  --out-dir output/imagegen/batch \
-  --concurrency 5
-
-rm -f tmp/imagegen/prompts.jsonl
+```text
+python -X utf8 imagegen/scripts/image_gen.py generate-batch --input tmp/imagegen/prompts.jsonl --out-dir output/imagegen/batch --concurrency 5
 ```
 
 Notes:

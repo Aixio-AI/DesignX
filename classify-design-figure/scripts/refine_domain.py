@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from archive_template import TEMPLATE_SKILL_FILENAME, refresh_generated_skill
+from library_paths import archive_lock, checked_child, configure_utf8, template_directory
 
 
 def fail(message):
@@ -16,7 +17,7 @@ def fail(message):
 
 def load(path):
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, json.JSONDecodeError) as exc:
         fail(f"cannot read JSON {path}: {exc}")
 
@@ -54,7 +55,7 @@ def iter_skill_paths(value):
 def faceted_paths(library, paths):
     grouped = {}
     for skill_path in sorted(paths):
-        metadata = load(library / skill_path / "metadata.json")
+        metadata = load(checked_child(template_directory(library, skill_path), "metadata.json"))
         visual_styles = metadata.get("visual_styles")
         color_palettes = metadata.get("color_palettes")
         if not isinstance(visual_styles, list) or not visual_styles:
@@ -87,7 +88,14 @@ def main():
     parser.add_argument("--library", required=True, type=Path)
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
+    args.library = args.library.expanduser().resolve()
+    if not args.apply:
+        return run(args)
+    with archive_lock(args.library):
+        return run(args)
 
+
+def run(args):
     spec = load(args.spec)
     required = ("type", "scenario", "purpose", "source_domain", "reason", "assignments")
     for key in required:
@@ -97,7 +105,7 @@ def main():
     if not isinstance(assignments, dict) or not assignments:
         fail("assignments must be a non-empty object")
 
-    catalog_path = args.library / "catalog.json"
+    catalog_path = checked_child(args.library, "catalog.json")
     catalog = load(catalog_path)
     if catalog.get("_meta", {}).get("schema_version") != "5.0":
         fail("catalog must use seven-facet schema_version 5.0")
@@ -126,7 +134,7 @@ def main():
     metadata_updates = []
     for label, paths in assignments.items():
         for skill_path in paths:
-            metadata_path = args.library / skill_path / "metadata.json"
+            metadata_path = checked_child(template_directory(args.library, skill_path), "metadata.json")
             metadata = load(metadata_path)
             if norm(metadata.get("domain", "")) != norm(source_key):
                 fail(f"metadata Domain mismatch: {metadata_path}")
@@ -191,7 +199,7 @@ def main():
     backup.mkdir(parents=True, exist_ok=False)
     shutil.copy2(catalog_path, backup / "catalog.json")
     for metadata_path, _, _ in metadata_updates:
-        for source in (metadata_path, metadata_path.parent / TEMPLATE_SKILL_FILENAME):
+        for source in (metadata_path, checked_child(metadata_path.parent, TEMPLATE_SKILL_FILENAME)):
             relative = source.relative_to(args.library)
             destination = backup / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
@@ -199,11 +207,12 @@ def main():
 
     for metadata_path, metadata, _ in metadata_updates:
         write_atomic(metadata_path, metadata)
-        refresh_generated_skill(metadata_path.parent / TEMPLATE_SKILL_FILENAME, metadata)
+        refresh_generated_skill(checked_child(metadata_path.parent, TEMPLATE_SKILL_FILENAME), metadata)
     write_atomic(catalog_path, catalog)
     plan["backup"] = str(backup)
     print(json.dumps(plan, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":
+    configure_utf8()
     main()

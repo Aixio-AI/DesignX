@@ -12,6 +12,8 @@ import tempfile
 import unicodedata
 from pathlib import Path
 
+from library_paths import archive_lock, checked_child, configure_utf8, is_portable_path, template_directory
+
 
 HIERARCHY = ("type", "scenario", "purpose", "domain", "subject")
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
@@ -45,7 +47,7 @@ def snake(value):
 
 def load_json(path):
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, json.JSONDecodeError) as exc:
         die(str(exc))
 
@@ -200,13 +202,13 @@ def iter_skill_paths(value):
 
 def existing_hash(library, skill_path, metadata=None):
     """Return the canonical ordered digest of an archived template."""
-    item = library / skill_path
+    item = template_directory(library, skill_path)
     if metadata is None:
-        metadata_path = item / "metadata.json"
+        metadata_path = checked_child(item, "metadata.json")
         metadata = {}
         if metadata_path.is_file():
             try:
-                metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+                metadata = json.loads(metadata_path.read_text(encoding="utf-8-sig"))
             except (OSError, UnicodeError, json.JSONDecodeError):
                 return None
     if not isinstance(metadata, dict):
@@ -223,20 +225,20 @@ def existing_hash(library, skill_path, metadata=None):
                 and asset_digest_from_hashes(page_hashes) == digest):
             return digest
 
-    asset_root = (item / "assets").resolve()
+    asset_root = checked_child(item, "assets")
     names = metadata.get("reference_assets")
     if isinstance(names, list) and names:
         images = []
         for name in names:
-            if not isinstance(name, str) or not name or Path(name).is_absolute():
+            if not is_portable_path(name):
                 return None
-            path = (asset_root / name).resolve()
-            if not path.is_relative_to(asset_root) or not path.is_file():
+            path = checked_child(asset_root, name)
+            if not path.is_file():
                 return None
             images.append((name, path))
     else:
-        assets = [path for path in asset_root.glob("reference.*") if path.is_file()]
-        if len(assets) != 1 or not assets[0].resolve().is_relative_to(asset_root):
+        assets = [path for path in asset_root.glob("reference.*") if checked_child(asset_root, path.name).is_file()]
+        if len(assets) != 1:
             return None
         images = [(assets[0].name, assets[0])]
     return asset_digest(images)
@@ -262,7 +264,9 @@ def find_or_add(array, label):
 def slug(value):
     text = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode().lower()
     text = re.sub(r"[^a-z0-9]+", "-", text).strip("-")
-    return text or "template"
+    if not text:
+        return "template"
+    return text if is_portable_path(text) else "type-" + text
 
 
 def reference_evidence(asset_names):
@@ -422,7 +426,7 @@ def source_images(source):
     if source.is_dir():
         images = [path for path in source.rglob("*")
                   if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES]
-        images.sort(key=lambda path: path.relative_to(source).as_posix())
+        images.sort(key=lambda path: unicodedata.normalize("NFC", path.relative_to(source).as_posix()))
         if not images:
             die(f"asset folder contains no supported image files: {source}")
         return [(path.relative_to(source).as_posix(), path) for path in images]
@@ -466,8 +470,13 @@ def asset_digest(images):
 def asset_names(images):
     if len(images) == 1:
         return [f"reference{images[0][1].suffix.lower() or '.asset'}"]
-    return [f"{index:03d}_{Path(relative_name).name}"
-            for index, (relative_name, _) in enumerate(images, 1)]
+    names = []
+    for index, (relative_name, path) in enumerate(images, 1):
+        name = unicodedata.normalize("NFC", f"{index:03d}_{Path(relative_name).name}")
+        if not is_portable_path(name) or len(name.encode("utf-8")) > 255:
+            name = f"{index:03d}{path.suffix.lower()}"
+        names.append(name)
+    return names
 
 
 def preserve_asset(source, destination):
@@ -486,7 +495,7 @@ def read_english_skill(path):
 
 
 def archive(library, images, record, english_skill_path, code, example_data):
-    catalog_path = library / "catalog.json"
+    catalog_path = checked_child(library, "catalog.json")
     catalog = load_json(catalog_path)
     meta = catalog.get("_meta")
     if not isinstance(meta, dict) or meta.get("schema_version") != "5.0":
@@ -506,7 +515,7 @@ def archive(library, images, record, english_skill_path, code, example_data):
     apply_vocabulary(record, meta)
     template_id = f"tpl-{digest[:20]}"
     skill_path = f"items/{slug(record['type'])}/{template_id}"
-    item_dir = library / skill_path
+    item_dir = template_directory(library, skill_path)
     if item_dir.exists():
         die(f"target already exists without a matching catalog entry: {item_dir}")
 
@@ -594,8 +603,6 @@ def archive(library, images, record, english_skill_path, code, example_data):
 
 
 def main():
-    import fcntl
-
     parser = argparse.ArgumentParser()
     parser.add_argument("--asset", required=True)
     parser.add_argument("--record", required=True)
@@ -625,10 +632,10 @@ def main():
         if not isinstance(example_payload, (dict, list)):
             die("--example-data JSON must contain an object or array")
 
-    with (library / ".archive.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with archive_lock(library):
         archive(library, images, record, args.english_skill, code, example_data)
 
 
 if __name__ == "__main__":
+    configure_utf8()
     main()

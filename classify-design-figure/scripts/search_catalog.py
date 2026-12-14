@@ -13,6 +13,7 @@ from pathlib import Path
 
 from archive_template import HIERARCHY, find_or_add
 from image_geometry import canonical_ratio, ORIENTATION_ZH
+from library_paths import checked_child, configure_utf8, metadata_files, sqlite_read_uri, template_directory
 
 
 INDEX_SCHEMA = "designx-search-index-v1"
@@ -124,12 +125,13 @@ def subject_matches(label, requested, subject_path):
 
 
 def open_search_index(catalog_path, catalog_sha256):
-    path = catalog_path.with_name("search-index.sqlite3")
     connection = None
     try:
+        path = checked_child(catalog_path.parent, "search-index.sqlite3")
         if not path.is_file():
             return None
-        connection = sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True)
+        connection = sqlite3.connect(sqlite_read_uri(path, immutable=True), uri=True)
+        connection.execute("PRAGMA trusted_schema = OFF")
         connection.execute("PRAGMA cache_size = -1024")
         if hasattr(connection, "setlimit"):
             connection.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, INDEX_ROW_LIMIT)
@@ -178,40 +180,42 @@ def valid_search_metadata(metadata):
 
 
 def read_metadata(library, skill_path, index):
+    try:
+        folder = template_directory(library, skill_path)
+        path = checked_child(folder, "metadata.json")
+        checked_child(folder, "SKILL.en.md")
+        checked_child(folder, "assets")
+    except (OSError, ValueError):
+        return None
     indexed = indexed_metadata(index, skill_path)
     if indexed is not None:
         return indexed
-    path = library / skill_path / "metadata.json"
     if path.is_file():
         try:
-            return json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
+            metadata = json.loads(path.read_text(encoding="utf-8-sig"))
+            if valid_search_metadata(metadata):
+                return metadata
+        except (OSError, ValueError, RecursionError):
             pass
     return {}
 
 
 def read_available_metadata(library, skill_path):
-    folder = library / skill_path
     try:
-        relative = Path(skill_path)
-        if len(relative.parts) != 3 or relative.parts[0] != "items" or folder.resolve() != folder:
+        folder = template_directory(library, skill_path)
+        record = checked_child(folder, "metadata.json")
+        skill = checked_child(folder, "SKILL.en.md")
+        if not all(path.is_file() for path in (record, skill)):
             return None
-        record = folder / "metadata.json"
-        skill = folder / "SKILL.en.md"
-        if not all(path.is_file() and path.resolve().is_relative_to(folder) for path in (record, skill)):
-            return None
-        metadata = json.loads(record.read_text(encoding="utf-8"))
+        metadata = json.loads(record.read_text(encoding="utf-8-sig"))
         if not valid_search_metadata(metadata) or metadata.get("id") != folder.name or not skill.stat().st_size:
             return None
         refs = metadata.get("reference_assets")
-        asset_root = (folder / "assets").resolve()
-        if not (isinstance(refs, list) and refs and asset_root.is_relative_to(folder.resolve())):
+        asset_root = checked_child(folder, "assets")
+        if not isinstance(refs, list) or not refs:
             return None
         for name in refs:
-            if not isinstance(name, str) or Path(name).is_absolute():
-                return None
-            asset = (asset_root / name).resolve()
-            if not asset.is_relative_to(asset_root) or not asset.is_file():
+            if not checked_child(asset_root, name).is_file():
                 return None
         return metadata
     except (OSError, ValueError, RuntimeError):
@@ -221,12 +225,12 @@ def read_available_metadata(library, skill_path):
 def local_template_catalog(library):
     # Use catalog vocabulary when available. Local folders determine membership.
     try:
-        meta = json.loads((library / "catalog.json").read_text(encoding="utf-8"))["_meta"]
+        meta = json.loads(checked_child(library, "catalog.json").read_text(encoding="utf-8-sig"))["_meta"]
     except (OSError, ValueError, KeyError, TypeError):
         meta = {}
     catalog = {"_meta": meta if isinstance(meta, dict) else {}}
     documents = {}
-    for metadata_file in library.glob("items/*/*/metadata.json"):
+    for metadata_file in metadata_files(library, skip_invalid=True):
         skill_path = metadata_file.parent.relative_to(library).as_posix()
         metadata = read_available_metadata(library, skill_path)
         if metadata is None:
@@ -349,12 +353,12 @@ def main():
 
     index = None
     if args.library:
-        catalog, documents = local_template_catalog(Path(args.library).resolve())
+        catalog, documents = local_template_catalog(Path(args.library).expanduser().resolve())
         get_metadata = documents.get
     else:
-        catalog_path = Path(args.catalog).resolve()
+        catalog_path = Path(args.catalog).expanduser().resolve()
         catalog_bytes = catalog_path.read_bytes()
-        catalog = json.loads(catalog_bytes.decode("utf-8"))
+        catalog = json.loads(catalog_bytes.decode("utf-8-sig"))
         if catalog.get("_meta", {}).get("schema_version") != "5.0":
             raise SystemExit("ERROR: catalog must use seven-facet schema_version 5.0")
         library = catalog_path.parent
@@ -375,4 +379,5 @@ def main():
 
 
 if __name__ == "__main__":
+    configure_utf8()
     main()

@@ -129,7 +129,7 @@ When the abbreviation is ambiguous and uppercase, treat it as a named identity a
 
 ## Chinese-template language selection
 
-Treat a related multi-page deck as one logical template. When Chinese dominates its meaningful text and the user has not selected a language, run `scripts/choose_language.py` once:
+Treat a related multi-page deck as one logical template. When Chinese dominates its meaningful text and the user has not selected a language, follow the [single language choice](../SKILL.md#language-coin-flip-for-chinese-templates) for the deck.
 
 - `english`: translate and substantially rewrite all pages in English;
 - `chinese`: substantially rewrite all pages in Chinese.

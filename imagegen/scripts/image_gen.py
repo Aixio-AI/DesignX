@@ -22,6 +22,11 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from io import BytesIO
 
+if __package__:
+    from .image_output import save_image, utf8_console
+else:
+    from image_output import save_image, utf8_console
+
 DEFAULT_MODEL = "gpt-image-2"
 DEFAULT_SIZE = "auto"
 DEFAULT_QUALITY = "medium"
@@ -56,14 +61,7 @@ def _warn(message: str) -> None:
 
 
 def _dependency_hint(package: str, *, upgrade: bool = False) -> str:
-    command = f"uv pip install {'-U ' if upgrade else ''}{package}"
-    return (
-        "Activate the repo-selected environment first, then install it with "
-        f"`{command}`. If this repo uses a local virtualenv, start with "
-        "`source .venv/bin/activate`; otherwise use this repo's configured shared fallback "
-        "environment. If your project declares dependencies, prefer that project's normal "
-        "`uv sync` flow."
-    )
+    return f"Use the same interpreter to run python -m pip install {'-U ' if upgrade else ''}{package}."
 
 
 def _ensure_api_key(dry_run: bool) -> None:
@@ -83,7 +81,7 @@ def _read_prompt(prompt: Optional[str], prompt_file: Optional[str]) -> str:
         path = Path(prompt_file)
         if not path.exists():
             _die(f"Prompt file not found: {path}")
-        return path.read_text(encoding="utf-8").strip()
+        return path.read_text(encoding="utf-8-sig").strip()
     if prompt:
         return prompt.strip()
     _die("Missing prompt. Use --prompt or --prompt-file.")
@@ -320,8 +318,7 @@ def _decode_and_write(images: List[str], outputs: List[Path], force: bool) -> No
         out_path = outputs[idx]
         if out_path.exists() and not force:
             _die(f"Output already exists: {out_path} (use --force to overwrite)")
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_bytes(base64.b64decode(image_b64))
+        save_image(base64.b64decode(image_b64), out_path, force)
         print(f"Wrote {out_path}")
 
 
@@ -388,10 +385,8 @@ def _decode_write_and_downscale(
         out_path = outputs[idx]
         if out_path.exists() and not force:
             _die(f"Output already exists: {out_path} (use --force to overwrite)")
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-
         raw = base64.b64decode(image_b64)
-        out_path.write_bytes(raw)
+        save_image(raw, out_path, force)
         print(f"Wrote {out_path}")
 
         if downscale_max_dim is None:
@@ -400,11 +395,10 @@ def _decode_write_and_downscale(
         derived = _derive_downscale_path(out_path, downscale_suffix)
         if derived.exists() and not force:
             _die(f"Output already exists: {derived} (use --force to overwrite)")
-        derived.parent.mkdir(parents=True, exist_ok=True)
         resized = _downscale_image_bytes(
             raw, max_dim=downscale_max_dim, output_format=output_format
         )
-        derived.write_bytes(resized)
+        save_image(resized, derived, force)
         print(f"Wrote {derived}")
 
 
@@ -461,7 +455,7 @@ def _read_jobs_jsonl(path: str) -> List[Dict[str, Any]]:
     if not p.exists():
         _die(f"Input file not found: {p}")
     jobs: List[Dict[str, Any]] = []
-    for line_no, raw in enumerate(p.read_text(encoding="utf-8").splitlines(), start=1):
+    for line_no, raw in enumerate(p.read_text(encoding="utf-8-sig").splitlines(), start=1):
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
@@ -1027,4 +1021,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_console()
     raise SystemExit(main())

@@ -1,0 +1,4 @@
+# Keep the Python launchers executable with a Unix shebang on all checkouts.
+/dx text eol=lf
+/DX-hf-command/commands/dx text eol=lf
+/DX-ms-command/commands/dx text eol=lf

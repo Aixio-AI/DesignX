@@ -10,6 +10,8 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
+from library_paths import archive_lock, checked_child, configure_utf8, template_directory
+
 
 def fail(message):
     raise SystemExit(f"ERROR: {message}")
@@ -22,7 +24,7 @@ def norm(value):
 
 def load_json(path):
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, json.JSONDecodeError) as exc:
         fail(f"cannot read {path}: {exc}")
 
@@ -92,9 +94,16 @@ def main():
     parser.add_argument("--library", required=True, type=Path)
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
+    args.library = args.library.expanduser().resolve()
+    if not args.apply:
+        return run(args)
+    with archive_lock(args.library):
+        return run(args)
 
-    library = args.library.resolve()
-    catalog_path = library / "catalog.json"
+
+def run(args):
+    library = args.library
+    catalog_path = checked_child(library, "catalog.json")
     catalog = load_json(catalog_path)
     source_schema = catalog.get("_meta", {}).get("schema_version")
     entries = list(catalog_entries(catalog))
@@ -109,7 +118,7 @@ def main():
     used_palettes = Counter()
     used_subjects = Counter()
     for type_name, scenario, purpose, domain, source_subject, skill_path in entries:
-        metadata_path = library / skill_path / "metadata.json"
+        metadata_path = checked_child(template_directory(library, skill_path), "metadata.json")
         metadata = load_json(metadata_path)
         visual_styles = metadata.get("visual_styles")
         color_palettes = metadata.get("color_palettes")
@@ -186,4 +195,5 @@ def main():
 
 
 if __name__ == "__main__":
+    configure_utf8()
     main()

@@ -12,7 +12,6 @@ from __future__ import annotations
 import argparse
 import colorsys
 import csv
-import fcntl
 import hashlib
 import html
 import json
@@ -46,6 +45,7 @@ from archive_template import (
     validate_record,
 )
 from backfill_visual_facets import palette_bucket
+from library_paths import archive_lock, checked_child, configure_utf8, metadata_files, template_directory
 
 
 # The source set is locally verified and contains legitimate long-page captures.
@@ -480,10 +480,10 @@ def load_ocr_evidence(path, manifest_rows):
         return {"by_group": {}, "by_host": {}}
     rows_by_basename = defaultdict(list)
     for row in manifest_rows:
-        rows_by_basename[Path(row["local_path"]).name].append(row)
+        rows_by_basename[Path(row["local_path"].replace("\\", "/")).name].append(row)
     by_group = defaultdict(list)
     by_host = defaultdict(list)
-    with path.open("r", encoding="utf-8") as handle:
+    with path.open("r", encoding="utf-8-sig") as handle:
         for line_number, line in enumerate(handle, 1):
             if not line.strip():
                 continue
@@ -492,7 +492,7 @@ def load_ocr_evidence(path, manifest_rows):
             except json.JSONDecodeError as exc:
                 raise RuntimeError(f"invalid OCR JSONL line {line_number}: {exc}") from exc
             text = re.sub(r"\s+", " ", str(item.get("text") or "")).strip()
-            basename = Path(str(item.get("path") or "")).name
+            basename = Path(str(item.get("path") or "").replace("\\", "/")).name
             matches = rows_by_basename.get(basename, [])
             if not matches:
                 continue
@@ -772,7 +772,7 @@ def analyze_group(item):
     ordered_hashes = []
     order = {"desktop": 0, "mobile": 1}
     for row in sorted(rows, key=lambda value: (order.get(value["device"], 9), value["local_path"])):
-        path = source_root / row["local_path"]
+        path = checked_child(source_root, row["local_path"].replace("\\", "/"))
         if not path.is_file():
             raise RuntimeError(f"missing source image: {path}")
         expected_size = int(row["bytes"])
@@ -842,7 +842,7 @@ def scan_library(library, catalog):
     metadata_by_path = {}
     leaf_counts = Counter()
     repairs = 0
-    for metadata_path in sorted((library / "items").rglob("metadata.json")):
+    for metadata_path in sorted(metadata_files(library)):
         metadata = load_json(metadata_path)
         skill_path = metadata_path.parent.relative_to(library).as_posix()
         metadata_by_path[skill_path] = metadata
@@ -974,18 +974,17 @@ def main():
     parser.add_argument("--checkpoint-every", type=int, default=250)
     args = parser.parse_args()
 
-    library = args.library.resolve()
+    library = args.library.expanduser().resolve()
     if not args.apply:
         return run(args, library)
-    with (library / ".archive.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with archive_lock(library):
         return run(args, library)
 
 
 def run(args, library):
-    source_root = args.source.resolve()
+    source_root = args.source.expanduser().resolve()
     manifest_path = (args.manifest or source_root / "images" / "download_manifest.csv").resolve()
-    catalog_path = library / "catalog.json"
+    catalog_path = checked_child(library, "catalog.json")
     catalog = load_json(catalog_path)
     if catalog.get("_meta", {}).get("schema_version") != "5.0":
         raise SystemExit("ERROR: target catalog must use schema 5.0")
@@ -1013,7 +1012,7 @@ def run(args, library):
         for item in groups:
             prior = previous.get(item[1])
             skill_path = prior.get("skill_path") if prior else None
-            if prior and prior.get("status") in {"created", "duplicate", "repaired"} and isinstance(skill_path, str) and (library / skill_path).is_dir():
+            if prior and prior.get("status") in {"created", "duplicate", "repaired"} and isinstance(skill_path, str) and template_directory(library, skill_path).is_dir():
                 resumed.append({"source_key": item[1], "skill_path": skill_path})
             else:
                 selected.append(item)
@@ -1112,4 +1111,5 @@ def run(args, library):
 
 
 if __name__ == "__main__":
+    configure_utf8()
     main()

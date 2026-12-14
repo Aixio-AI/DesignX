@@ -5,9 +5,17 @@ description: Turn reference images into standalone T2I prompts with substantiall
 
 # Rewrite Reverse Image Prompt
 
+For every reply, use the user's requested reply language or their current [conversation language](../skills/designx/SKILL.md#conversation-language). This includes delivery notes and limitations. The display-language and prompt-language rules below apply only to the deliverables.
+
 Create a standalone T2I specification that preserves what each image communicates, substantially rewrites its visible messages, and improves its visual execution. Default to moderate, purposeful refinement within the source's recognizable art direction.
 
 When called during archival, return the prepared prompt to the calling workflow. If a standalone prompt-writing request also includes archiving, pass the finished template to [classify-design-figure](../classify-design-figure/SKILL.md#archive-and-maintain) for local archiving and operation logging.
+
+## Host capabilities
+
+Follow [the host capability rules](../skills/designx/SKILL.md#host-capabilities). Use native vision or a host-provided vision tool to inspect the images. A text-only model can draft from a supplied description or verified visual report. Identify that scope and avoid claiming to have seen pixels or verified fonts, colors or text. If essential visual details are missing, request them or a suitable vision tool. A prompt deliverable requires no image-generation service.
+
+When local commands are available, use the checkout's Python interpreter from this Skill directory. Pass arguments separately and read UTF-8 JSON. For example, `python scripts/inspect_images.py --compact "INPUT_IMAGE"` uses Pillow to measure the display-oriented raster.
 
 ## Required invariants
 
@@ -52,7 +60,7 @@ Describe the finished design concretely in each prompt: final regions, spacing, 
 
 Detect a Chinese template when Chinese is the dominant language of meaningful visible copy. If the user explicitly requests an output language, obey it and skip random selection. Otherwise:
 
-1. Run `python3 scripts/choose_language.py` exactly once for the entire logical template or deck.
+1. Run `python scripts/choose_language.py` once for the entire logical template or deck, or use one unbiased random bit supplied by the host. Map 0 to `chinese` and 1 to `english`. If neither is available, ask for the user's language choice. Save the decision with the deck for retries.
 2. If the result is `english`, rewrite and translate every page's visible copy into natural English while preserving meaning.
 3. If the result is `chinese`, rewrite every page in substantially different Chinese.
 4. Apply the one result consistently to every page. Never flip separately per page or text block.

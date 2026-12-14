@@ -5,18 +5,28 @@ description: "Generate or edit raster images when the task benefits from AI-crea
 
 # Image Generation Skill
 
+For every reply, use the user's requested reply language or their current [conversation language](../skills/designx/SKILL.md#conversation-language). Follow the language requested for visible image text and preserve any exact wording the user supplies.
+
 Generates or edits images for the current project (for example website assets, game assets, UI mockups, product mockups, wireframes, logo design, photorealistic images, or infographics).
 
 For a new design requested with DesignX, complete the [DesignX template retrieval and selection workflow](../skills/designx/SKILL.md#retrieve-a-template-before-generating) before using the generation steps below.
 
 When the user also asks to add the generated result to a DesignX library, pass it to [classify-design-figure](../classify-design-figure/SKILL.md#archive-and-maintain) for local archiving and operation logging.
 
+## Adapt to the current host
+
+This workflow can be read as ordinary Markdown by GPT, DeepSeek, Claude, Gemini, Kimi or another model. Check which file, vision, execution and image tools the host provides. The conversation model and the image renderer can be different. A model name, a chat API or the ability to inspect images alone does not establish image generation support.
+
+- Use a native tool, framework function or MCP tool that implements the requested operation. Follow its actual argument schema and attachment format. If local file access is unavailable, use supplied attachments or host file handles.
+- Hosts that can run commands can use [the image adapters](references/providers.md). Run from the DesignX root with Python 3.11+ or use an absolute script path. Replace `python` with the selected interpreter, such as `.\.venv\Scripts\python.exe` on Windows or `.venv/bin/python` on macOS and Linux. Use argument arrays for paths with spaces and a UTF-8 prompt file for long or multiline text.
+- With no callable renderer or permitted API, deliver a ready-to-use prompt, the exact visible text, output dimensions, input roles and edit constraints. Identify any missing files or capabilities. Describe this as a prompt awaiting rendering. Claim a finished image or a visual check only when the relevant operation actually succeeded.
+
 ## Choose the image provider
 
 1. Apply the user's choice for this request first. If they specify an API, a provider, a model, or the platform's built-in tool, use that choice when it supports the task.
-2. When the request leaves the provider open and the runtime has this checkout, run `python3 scripts/image_api.py status` from the `imagegen` directory to check for a saved API preference. Use only user-owned profiles. Use a configured profile with `prefer_api: true` before platform tools, including when its credential needs to be fixed. Read [API setup and provider examples](references/providers.md) when an API is selected or needed.
-3. Otherwise use an image tool that the current platform exposes and that supports the requested operation. In Codex this is typically `image_gen`. In a Google environment with native image generation, use its Nano Banana capability. In ModelScope or another host, use its callable image capability when available. Check the tools in the actual session. A text or vision-input model alone does not generate images.
-4. If no platform tool can do the requested operation or access to it is unavailable, use the user's configured API. When no API has been configured, ask for the preferred provider and a local key file or an environment variable. Also ask for the model or endpoint if the provider needs them. If the available profile cannot handle the task, identify the missing capability or credential and ask for a compatible API. Apply any saved or current API choice until the user changes it.
+2. When the request leaves the provider open and commands are available, run `python -X utf8 imagegen/scripts/image_api.py status` from the DesignX root to inspect the saved preference and supported adapter commands. Use only user-owned profiles. Honor `prefer_api: true` before platform tools. Read [API setup and provider examples](references/providers.md) when an API is selected or needed.
+3. Otherwise use an available native image tool or an image function supplied by the host.
+4. If the platform lacks the requested operation, use the user's configured image API when supported. If setup is needed and the host can call an API, ask for the chosen model, endpoint and credential file path or environment variable name as applicable. Keep raw secrets out of chat. A local renderer can operate without credentials when configured for anonymous loopback access.
 
 Keep generation and edits on the selected route, including retries and variants. A provider refusal or policy block is not a reason to switch routes. When a call may already have submitted a job, reconcile its result before issuing another request.
 
@@ -24,7 +34,7 @@ Keep generation and edits on the selected route, including retries and variants.
 
 1. For a new image, identify the purpose, size or aspect ratio, exact text, and each reference's role. For an edit, identify the target, the requested change, and what must be preserved. Inputs supplied only for style, composition, mood, or subject reference can guide a new image. Pass them using the selected provider's supported inputs.
 2. Adapt the prompt using [prompting guidance](references/prompting.md) and [sample prompts](references/sample-prompts.md) when helpful. Use the chosen image tool or API to produce the raster asset.
-3. For Codex `image_gen`, follow the available tool's rules for local files and conversation images. Inspect any local image with `view_image` before editing. Pass a local file path when the tool supports it. For the returned image, copy the selected file to the requested or project destination if needed.
+3. Inspect supplied references using available vision tools before editing. If inspection is unavailable, work from the user's description and disclose that limitation. Pass original attachments or supported references to the editor. Copy the selected result to the requested destination when the host supports file writes.
 4. For multiple distinct assets, use distinct prompts. Generate each through the chosen route, or submit them as separate jobs when that API supports batch generation.
 5. For transparent output, request alpha through the selected tool's documented control. Preserve alpha for edits unless the user asks to change it. Verify actual transparency in the delivered pixels. If the provider lacks native alpha, use local background removal when it meets the brief and verify the cutout. Read the provider reference for supported controls.
 6. Inspect each result for the brief's composition, text, and edit constraints. Iterate with targeted changes. Use the user's destination when specified, save project assets in the project, and render preview-only results inline when supported. Use a new versioned filename for edits unless the user requests replacement. Report the provider or tool and the saved path for project assets.

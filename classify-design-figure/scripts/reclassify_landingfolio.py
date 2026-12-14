@@ -31,6 +31,8 @@ from archive_template import (
     validate_record,
 )
 
+from library_paths import archive_lock, checked_child, configure_utf8, metadata_files, template_directory
+
 
 BRAND_SUBJECT_PATTERN = re.compile(
     r"^(?:Website|SaaS Product|Business Service|Digital Product|Software Product|Design Tool|"
@@ -58,7 +60,7 @@ def invalid_ui_subject(value):
 
 
 def load_json(path):
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
 def write_json_atomic(path, payload):
@@ -234,16 +236,23 @@ def main():
     parser.add_argument("--ocr-evidence", type=Path)
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
+    args.library = args.library.expanduser().resolve()
+    if not args.apply:
+        return run(args)
+    with archive_lock(args.library):
+        return run(args)
 
-    source = args.source.resolve()
-    library = args.library.resolve()
+
+def run(args):
+    source = args.source.expanduser().resolve()
+    library = args.library
     state_dir = library / ".bulk-archive" / "landingfolio"
     manifest = (args.manifest or source / "images" / "download_manifest.csv").resolve()
     ocr_path = (args.ocr_evidence or state_dir / "ocr-evidence.jsonl").resolve()
     report_path = state_dir / "report.jsonl"
     candidates_path = state_dir / "candidate-records.jsonl"
     state_path = state_dir / "state.json"
-    catalog_path = library / "catalog.json"
+    catalog_path = checked_child(library, "catalog.json")
 
     rows, groups = load_manifest(manifest)
     ocr_index = load_ocr_evidence(ocr_path, rows)
@@ -255,7 +264,7 @@ def main():
 
     catalog = load_json(catalog_path)
     metadata_by_path = {}
-    for metadata_path in sorted((library / "items").rglob("metadata.json")):
+    for metadata_path in sorted(metadata_files(library)):
         skill_path = metadata_path.parent.relative_to(library).as_posix()
         metadata_by_path[skill_path] = load_json(metadata_path)
 
@@ -266,7 +275,7 @@ def main():
             raise RuntimeError(f"missing Landingfolio metadata: {skill_path}")
         chosen = choose_source(keys, groups, ocr_index)
         after = updated_metadata(before, chosen, ocr_index)
-        skill_file = library / skill_path / TEMPLATE_SKILL_FILENAME
+        skill_file = checked_child(template_directory(library, skill_path), TEMPLATE_SKILL_FILENAME)
         if after != before or generated_skill_update(skill_file, after) is not None:
             changes.append({
                 "skill_path": skill_path,
@@ -325,8 +334,8 @@ def main():
     audit_path = migration_dir / f"audit-{stamp}.jsonl"
     backup_files = [catalog_path, candidates_path, state_path]
     for item in changes:
-        item_dir = library / item["skill_path"]
-        backup_files.extend((item_dir / "metadata.json", item_dir / TEMPLATE_SKILL_FILENAME))
+        item_dir = template_directory(library, item["skill_path"])
+        backup_files.extend((checked_child(item_dir, "metadata.json"), checked_child(item_dir, TEMPLATE_SKILL_FILENAME)))
     create_backup(library, backup_files, backup_path)
 
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=migration_dir, delete=False) as handle:
@@ -336,9 +345,9 @@ def main():
     audit_temporary.replace(audit_path)
 
     for item in changes:
-        item_dir = library / item["skill_path"]
-        write_json_atomic(item_dir / "metadata.json", item["after"])
-        refresh_generated_skill(item_dir / TEMPLATE_SKILL_FILENAME, item["after"])
+        item_dir = template_directory(library, item["skill_path"])
+        write_json_atomic(checked_child(item_dir, "metadata.json"), item["after"])
+        refresh_generated_skill(checked_child(item_dir, TEMPLATE_SKILL_FILENAME), item["after"])
     write_json_atomic(catalog_path, rebuilt)
     rewrite_candidates(candidates_path, report, metadata_by_path, rebuilt["_meta"])
     prior_state = load_json(state_path) if state_path.is_file() else {}
@@ -357,4 +366,5 @@ def main():
 
 
 if __name__ == "__main__":
+    configure_utf8()
     main()

@@ -1,0 +1,41 @@
+"""Resolve DesignX catalog entries consistently on all supported filesystems."""
+
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "skills" / "designx" / "scripts"))
+from portable_files import checked_child, install_new, is_portable_path, sqlite_read_uri
+from stdio_utf8 import configure_utf8
+from workspace_lock import archive_lock
+
+
+def template_directory(library, skill_path):
+    """Resolve an untrusted catalog path, even if the template is not downloaded."""
+    if (not isinstance(skill_path, str) or not skill_path.startswith("items/")
+            or skill_path.count("/") != 2):
+        raise ValueError("Expected a template path of the form items/type/template-id")
+    return checked_child(library, skill_path)
+
+
+def metadata_files(library, *, skip_invalid=False):
+    """Do not descend into linked or junction-mounted template directories."""
+    def checked(parent, name):
+        try:
+            return checked_child(parent, name)
+        except (ValueError, OSError):
+            if not skip_invalid:
+                raise
+            return None
+
+    items = checked(library, "items")
+    if not items or not items.is_dir():
+        return
+    for category in items.iterdir():
+        if not checked(items, category.name) or not category.is_dir():
+            continue
+        for item in category.iterdir():
+            if not checked(category, item.name) or not item.is_dir():
+                continue
+            record = checked(item, "metadata.json")
+            if record and record.is_file():
+                yield record
