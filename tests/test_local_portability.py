@@ -97,6 +97,44 @@ class LocalPortabilityTest(unittest.TestCase):
         summary = self.cli(MEMORY, *options, 'read', *scope)
         self.assertEqual(summary['selection_count'], 1)
         self.assertEqual(summary['traits']['visual_style'][0]['value'], '水彩')
+        if os.name == 'nt':
+            self.windows_acl(memory, r'''
+                $sid = [System.Security.Principal.SecurityIdentifier]
+                $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+                $dirAcl = [IO.Directory]::GetAccessControl($env:TEST_STATE_DIR)
+                $fileAcl = [IO.File]::GetAccessControl($env:TEST_DB)
+                foreach ($acl in $dirAcl, $fileAcl) {
+                    if (!$acl.AreAccessRulesProtected -or $acl.GetOwner($sid).Value -ne $user) { exit 1 }
+                    foreach ($rule in $acl.GetAccessRules($true, $true, $sid)) {
+                        if ($rule.IdentityReference.Value -ne $user) { exit 2 }
+                    }
+                }
+            ''')
+
+    def windows_acl(self, database, script):
+        ps = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+        subprocess.run([ps, '-NoProfile', '-NonInteractive', '-Command', '$ErrorActionPreference = "Stop"\n' + script],
+                       env=dict(os.environ, TEST_STATE_DIR=str(database.parent), TEST_DB=str(database)),
+                       check=True, timeout=30)
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows ACLs')
+    def test_refuse_existing_shared_state(self):
+        # Only the empty test fixture is shared. Recording must stop before file creation.
+        memory = self.library / 'shared/preferences.sqlite3'
+        self.windows_acl(memory, r'''
+            $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+            $security = [System.Security.AccessControl.DirectorySecurity]::new()
+            $security.SetSecurityDescriptorSddlForm("O:$($user)D:P(A;OICI;FA;;;$user)(A;OICI;FR;;;BU)")
+            [void][IO.Directory]::CreateDirectory($env:TEST_STATE_DIR, $security)
+        ''')
+        result = subprocess.run(
+            [sys.executable, '-B', str(MEMORY), '--db', str(memory), '--library', str(self.library),
+             'record', '--type', 'poster', '--scenario', 'travel', '--purpose', 'tourism',
+             '--event-id', 'test', '--template-path', 'items/poster/tpl-abc'],
+            capture_output=True, timeout=30)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b'shared access', result.stderr)
+        self.assertFalse(memory.exists())
 
     @unittest.skipUnless(find_spec('PIL'), 'Requires Pillow')
     def test_display_orientation_and_ocr_input(self):

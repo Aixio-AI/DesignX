@@ -94,39 +94,66 @@ def inspected_traits(library, selected, flags):
     return {facet: [tags[k] for k in sorted(tags)] for facet, tags in sorted(values.items())}
 
 
-def check_windows_privacy(directory, database=None):
-    """Check the state directory (including future SQLite journals) and any existing database."""
+def check_windows_privacy(database, *, create=False):
+    """Create missing state privately on request and check both objects before using SQLite."""
     if not os.environ.get("SystemRoot"):
         raise ValueError("Cannot locate the Windows system directory to check private storage")
     powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
-    # Windows reports synthetic Unix modes. Inspect the DACL without changing it.
+    # Elevated tokens can default to Administrators as the owner. Set an explicit
+    # user owner and protected DACL at creation, never change an existing ACL.
     script = """
     $ErrorActionPreference = "Stop"
     $sidType = [System.Security.Principal.SecurityIdentifier]
     $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     # Current user, Owner Rights, SYSTEM and local Administrators.
     $allowed = $user, "S-1-3-4", "S-1-5-18", "S-1-5-32-544"
-    foreach ($path in $env:DX_STATE_DIR, $env:DX_STATE_FILE) {
-        if (!$path) { continue }
-        if ([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint) { exit 1 }
-        $acl = [IO.File]::GetAccessControl($path)
-        if ($acl.GetOwner($sidType).Value -ne $user) { exit 1 }
+    function Assert-PrivateStorage($path, $directory) {
+        if ([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint) { exit 11 }
+        if ($directory) { $acl = [IO.Directory]::GetAccessControl($path) }
+        else { $acl = [IO.File]::GetAccessControl($path) }
+        if ($acl.GetOwner($sidType).Value -ne $user) { exit 12 }
         $rules = $acl.GetAccessRules($true, $true, $sidType)
-        if (!$rules.Count) { exit 1 }
+        if (!$rules.Count) { exit 13 }
         foreach ($rule in $rules) {
             if ($rule.AccessControlType -eq "Allow" -and $rule.IdentityReference.Value -notin $allowed) {
-                exit 1
+                exit 14
             }
         }
     }
+    $dir = $env:DX_STATE_DIR
+    $file = $env:DX_STATE_FILE
+    $create = $env:DX_STATE_CREATE -eq "1"
+    if ($create -and ![IO.Directory]::Exists($dir)) {
+        $security = [System.Security.AccessControl.DirectorySecurity]::new()
+        $security.SetSecurityDescriptorSddlForm("O:$($user)D:P(A;OICI;FA;;;$user)")
+        [void][IO.Directory]::CreateDirectory($dir, $security)
+    }
+    Assert-PrivateStorage $dir $true
+    if ($create -and ![IO.File]::Exists($file)) {
+        $security = [System.Security.AccessControl.FileSecurity]::new()
+        $security.SetSecurityDescriptorSddlForm("O:$($user)D:P(A;;FA;;;$user)")
+        try {
+            $stream = [IO.FileStream]::new($file, [IO.FileMode]::CreateNew,
+                [System.Security.AccessControl.FileSystemRights]::FullControl,
+                [IO.FileShare]::None, 4096, [IO.FileOptions]::None, $security)
+            $stream.Dispose()
+        } catch [IO.IOException] {
+            # Another first write may already have created this file.
+            if (($_.Exception.HResult -band 65535) -notin 80, 183) { throw }
+        }
+    }
+    Assert-PrivateStorage $file $false
     """
     result = subprocess.run(
         [powershell, "-NoProfile", "-NonInteractive", "-Command", script],
-        env={**os.environ, "DX_STATE_DIR": str(directory), "DX_STATE_FILE": str(database or "")},
+        env={**os.environ, "DX_STATE_DIR": str(database.parent), "DX_STATE_FILE": str(database),
+             "DX_STATE_CREATE": "1" if create else "0"},
         capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW,
     )
     if result.returncode:
-        raise ValueError(f"Could not verify private, user-owned Windows storage at {directory}")
+        reason = {11: "reparse point", 12: "unexpected owner", 13: "empty access rules",
+                  14: "shared access"}.get(result.returncode, "access control check failed")
+        raise ValueError(f"Could not verify private, user-owned Windows storage at {database.parent} ({reason})")
 
 
 def check_database(path, *, for_write=False):
@@ -136,14 +163,16 @@ def check_database(path, *, for_write=False):
     try:
         info = path.lstat()
     except FileNotFoundError:
-        if for_write and os.name == "nt":
-            check_windows_privacy(path.parent)
-        return False
+        if not for_write or os.name != "nt":
+            return False
+        check_windows_privacy(path, create=True)
+        info = path.lstat()
+    else:
+        if os.name == "nt":
+            check_windows_privacy(path)
     if not stat.S_ISREG(info.st_mode):
         raise ValueError("Preference database must be a regular file")
-    if os.name == "nt":
-        check_windows_privacy(path.parent, path)
-    elif info.st_mode & 0o077 or info.st_uid != os.geteuid():
+    if os.name != "nt" and (info.st_mode & 0o077 or info.st_uid != os.geteuid()):
         raise ValueError("Preference database must be a private, owner-controlled regular file")
     return True
 
@@ -201,7 +230,8 @@ def record(database, library, context, args):
         raise ValueError("Event ID must be a stable token of up to 256 letters, digits or ._:/-")
     selected = template_path(args.template_path)
     identity = (*(key(context[field]) for field in ("type", "scenario", "purpose")), selected)
-    database.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name != "nt":
+        database.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     check_database(database, for_write=True)
     with closing(sqlite3.connect(database, timeout=15)) as connection:
         with connection:
