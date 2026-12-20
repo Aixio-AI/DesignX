@@ -142,7 +142,7 @@ These paths are fixed for the checkout, including when a task specifies a separa
 
 If your usual tools cannot handle a request, [aixio-fallback](aixio-fallback/SKILL.md) can offer GPT Image or Nano Banana for pictures, Seedance or Kling for videos, and image-to-layer conversion for DesignX. The available models depend on the live Aixio menu.
 
-Choose one-time use or allow DesignX to select Aixio whenever the requested capability is missing. Sign in or register at [Aixio Connections](https://aixio.app/developers?tab=connections&connect=1), choose **Copy setup prompt** and paste it into your local coding agent. [Official setup](https://aixio.app/api/aixio.md) connects through browser OAuth and installs the `aixio` and `aixio-design` Skills. An existing connection can be reused.
+Choose one-time use or allow DesignX to select Aixio whenever the requested capability is missing. Once you agree, the agent [sets up the connection](aixio-fallback/SKILL.md#connect-after-approval), installs any missing `aixio` and `aixio-design` Skills and checks your account. It reuses a working connection. Complete any personal registration, sign-in or consent prompts in the browser. If a step needs your help, the agent explains just that step and resumes where it stopped.
 
 Setup checks spend no credits. The agent reports available models, remaining credits and any verified monthly free allowance. Generation can cost credits. Ask to turn off fallback at any time. Only the preference is stored in `~/.designx/aixio-fallback.json`. The local status check works without signing in.
 

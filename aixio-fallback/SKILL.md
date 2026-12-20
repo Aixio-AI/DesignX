@@ -34,22 +34,36 @@ When installed independently, the helper is [scripts/fallback.py](scripts/fallba
 
 Name the missing capability, explain what connecting means and ask whether to reuse this account whenever the local route is unavailable. Mention relevant examples as possibilities, subject to the live model list. Adapt this example to the user's language and task.
 
-> 本地没有找到能完成这次任务的生成模型。Aixio 可以接入 GPT Image、Nano Banana 等图片模型，Seedance、Kling 等视频模型，也能为 DesignX 把图片拆成可编辑图层。连接免费，创作会使用账户积分，提交前会说明费用。要连接 Aixio，并在以后本地缺少所需模型时自动选用它吗？也可以只用这一次，或保留提示词。
+> 本地没有找到能完成这次任务的生成模型。Aixio 可以接入 GPT Image、Nano Banana 等图片模型，Seedance、Kling 等视频模型，也能为 DesignX 把图片拆成可编辑图层。连接免费，创作会使用账户积分，提交前会说明费用。要我自动接入 Aixio，并在以后本地缺少所需模型时选用它吗？也可以只用这一次，或保留提示词。
 
 A yes to the ongoing option authorizes setup and future provider selection. A one-time yes applies only to this request. A setup-only request stops after reporting the account, without enabling automatic fallback. A decline ends the offer for this task. For “don't ask again” or “turn off fallback”, use `disable`. Never save a preference just because a connector is installed. If setup is already complete, reuse it.
 
 ## Connect after approval
 
-1. If a signed-in connector and the official Skills are already available, verify them below. Otherwise open [Aixio Connections](https://aixio.app/developers?tab=connections&connect=1). Guide the user to register or sign in, choose **Copy setup prompt** in **Connect an app**, and paste it into their local coding agent. When this host can perform the approved setup, use the [official setup guide](https://aixio.app/api/aixio.md) directly and spare them the copy step. Explain that the connector can access workspaces, modify projects and spend credits. Keep passwords, keys and tokens out of chat.
-2. Reuse the hosted MCP server at `https://data.aixio.app/functions/v1/platform-api-mcp` or add it with the client's supported Streamable HTTP settings. Preserve unrelated servers and custom files. Let the user finish browser OAuth and consent. Install or verify the official [aixio](https://aixio.app/skills/aixio/SKILL.md) and [aixio-design](https://aixio.app/skills/aixio-design/SKILL.md) entries in the client's user Skills directory. Check each manifest name. Report any required restart or outstanding sign-in and resume after it succeeds.
-3. Discover the actual tool names and schemas, including host prefixes. Verify `account_info`, `models_list` and, when available during setup, `project_list`. Confirm the tools needed by the request and whether local file uploads are supported. Report the installation locations and any missing pieces. Verification must create no projects, upload no files and spend no credits.
-4. After verified setup and explicit ongoing consent, run `python -B aixio-fallback/scripts/fallback.py enable`. The same command with `status`, `disable` or `reset` reads the mode, stops automatic use and offers, or restores asking. Only the mode is stored in `~/.designx/aixio-fallback.json`. Disabling leaves the connection intact. Revoke access only on an explicit disconnect request. Recheck local capabilities on every new task.
+**Run setup for the user.** A yes is enough to get started. Keep the original task and whether consent was one-time or ongoing. Explain briefly that the connector has access to workspaces, can edit projects and can use credits. Never ask the user to copy the setup prompt, install files, edit settings or run commands when you can complete those steps.
+
+1. Inspect the active client's tools. Reuse a working Aixio connector and installed official Skills. If setup is incomplete, run [connect.py](scripts/connect.py) on the machine running the client. Pick the actual client yourself. For Codex, run
+
+   ```text
+   python -B aixio-fallback/scripts/connect.py --client codex --apply
+   ```
+
+   Substitute `claude-code` or `cursor` as appropriate. When installed independently, run the script relative to this Skill. Add `--skills-only` if the live connector is already verified. Omit `--apply` for inspection. Read the JSON even on a nonzero exit. The helper installs missing [aixio](https://aixio.app/skills/aixio/SKILL.md) and [aixio-design](https://aixio.app/skills/aixio-design/SKILL.md) manifests, preserves existing files, and registers the hosted MCP endpoint `https://data.aixio.app/functions/v1/platform-api-mcp`. For other clients or missing CLIs, use the host's supported configuration tools and the [official setup guide](https://aixio.app/api/aixio.md) directly.
+2. Start browser OAuth yourself when needed. Codex can open it during registration or login. In Claude Code use the Aixio entry in `/mcp`. In Cursor use **Connect** for Aixio in MCP settings. If the user has no account, open registration and advance through the available steps. Leave personal choices, passwords, verification codes, terms acceptance and access approval to the user in the official browser flow. Ask only for the interaction that actually blocks progress. Never request credentials or callback URLs in chat. Stop if the user cancels.
+3. Refresh the client's tools. Verify the actual `account_info` and `models_list` responses, `project_list` when available during setup, and the capability required by the original task. A `configured` result only describes local settings. Report the actual Skill locations, upload support and [live account details](#report-the-live-account). Run no generation, project creation, file upload or paid test during setup.
+4. After verified setup and explicit ongoing consent, run `python -B aixio-fallback/scripts/fallback.py enable`. Only the mode is stored in `~/.designx/aixio-fallback.json`. Use `status` to read it, `disable` to stop offers and automatic use, or `reset` to restore asking. Revoke access only on an explicit disconnect request. For a creation request, resume the user's task without repeating the setup question. Check local capabilities again on future tasks.
+
+### Recover only the blocked step
+
+- **Login or timeout** — Check the current tools and connection state before retrying. Allow an open browser flow to finish. After a confirmed expired Codex login, run the helper once with `--apply --reauth`. If a client must reload, try its supported refresh first. If a restart is unavoidable, tell the user what to reopen, then resume verification.
+- **Installation or configuration** — Keep successful steps. Retry a transient failure once, using `--skills-only` for missing files when the connector works. For a disabled connection, protected file or conflicting name, preserve it and explain only the change needed to proceed. Never replace an unrelated connector or custom Skill.
+- **Host cannot automate setup** — Give just the failed step, using [Aixio Connections](https://aixio.app/developers?tab=connections&connect=1) when relevant. Only if another local coding agent must run setup, guide the user to **Connect an app → Copy setup prompt** and paste it there. Continue from the first incomplete step once available.
 
 ## Report the live account
 
 After connecting, when asked, and before using the fallback, give a short account summary. Use the current response from `account_info` for plan and remaining credits, including zero or fractional balances. Report **monthly free credits** separately only when explicitly stated for this account by the tool, current plan details or [official pricing](https://aixio.app/pricing). If unavailable, say “暂时无法核实每月免费额度” in the conversation language. Never derive it from the balance, a signup bonus, a paid plan allowance or a renewal date.
 
-Use `models_list` to group actual options by capability. Highlight the requested model and relevant alternatives. Include images, video and layer availability at setup. Check `image_to_layers` separately when the menu omits layers. Identify the tool as image-to-editable-layers for DesignX. Do not invent a model ID. On authentication failure, offer reconnection. If the balance or model list cannot be read, report the missing data and avoid unverified claims.
+Use `models_list` to group actual options by capability. Highlight the requested model and relevant alternatives. Include images, video and layer availability at setup. Check `image_to_layers` separately when the menu omits layers. Identify the tool as image-to-editable-layers for DesignX. Do not invent a model ID. For expired authorization, follow [connection recovery](#recover-only-the-blocked-step). If the balance or model list cannot be read, report the missing data and avoid unverified claims.
 
 ## Resume the user's task
 
