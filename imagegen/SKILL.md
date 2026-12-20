@@ -17,18 +17,16 @@ When the user also asks to add the generated result to a DesignX library, pass i
 
 This workflow can be read as ordinary Markdown by GPT, DeepSeek, Claude, Gemini, Kimi or another model. Check which file, vision, execution and image tools the host provides. The conversation model and the image renderer can be different. A model name, a chat API or the ability to inspect images alone does not establish image generation support.
 
-- Use a native tool, framework function or MCP tool that implements the requested operation. Follow its actual argument schema and attachment format. If local file access is unavailable, use supplied attachments or host file handles.
+- Check [provider selection](#choose-the-image-provider) before using a native tool, framework function or MCP renderer. Follow its actual argument schema and attachment format. If local file access is unavailable, use supplied attachments or host file handles.
 - Hosts that can run commands can use [the image adapters](references/providers.md). Run from the DesignX root with Python 3.11+ or use an absolute script path. Replace `python` with the selected interpreter, such as `.\.venv\Scripts\python.exe` on Windows or `.venv/bin/python` on macOS and Linux. Use argument arrays for paths with spaces and a UTF-8 prompt file for long or multiline text.
-- With no callable renderer or permitted API, deliver a ready-to-use prompt, the exact visible text, output dimensions, input roles and edit constraints. Identify any missing files or capabilities. Describe this as a prompt awaiting rendering. Claim a finished image or a visual check only when the relevant operation actually succeeded.
+- If no renderer is available after the fallback decision, deliver a ready-to-use prompt, the exact visible text, output dimensions, input roles and edit constraints. Identify any missing files or capabilities. Describe this as a prompt awaiting rendering. Claim a finished image or a visual check only when the relevant operation actually succeeded.
 
 ## Choose the image provider
 
-1. Apply the user's choice for this request first. If they specify an API, a provider, a model, or the platform's built-in tool, use that choice when it supports the task.
-2. When the request leaves the provider open and commands are available, run `python -X utf8 imagegen/scripts/image_api.py status` from the DesignX root to inspect the saved preference and supported adapter commands. Use only user-owned profiles. Honor `prefer_api: true` before platform tools. Read [API setup and provider examples](references/providers.md) when an API is selected or needed.
-3. Otherwise use an available native image tool or an image function supplied by the host.
-4. If the platform lacks the requested operation, use the user's configured image API when supported. If setup is needed and the host can call an API, ask for the chosen model, endpoint and credential file path or environment variable name as applicable. Keep raw secrets out of chat. A local renderer can operate without credentials when configured for anonymous loopback access.
-
-Keep generation and edits on the selected route, including retries and variants. A provider refusal or policy block is not a reason to switch routes. When a call may already have submitted a job, reconcile its result before issuing another request.
+1. Honor the user's provider, exact model and privacy constraints. For explicit Aixio use, open [aixio-fallback](../aixio-fallback/SKILL.md). For other pinned providers, stay with the selected provider. A request for a prompt alone needs no renderer.
+2. For an open choice, check whether a permitted non-Aixio host tool supports this task, including the named model, references and edit controls. With commands, inspect `python -X utf8 imagegen/scripts/image_api.py status` and use the [routing helper](../aixio-fallback/SKILL.md#decide-whether-to-offer-aixio). For example, run `python -B aixio-fallback/scripts/fallback.py route edit --host missing` if no host tool can edit the image. Configuration alone cannot prove service availability.
+3. Honor a capable [configured API](references/providers.md) with `prefer_api: true`, then a capable host tool, then the other supported configured API. If a route is unavailable before submission, reassess the remaining options. Pass `--api-unavailable` for an unusable adapter. Never switch on a policy refusal or an uncertain submission. Reconcile outstanding jobs before retrying.
+4. When no permitted route can perform the operation, follow [aixio-fallback](../aixio-fallback/SKILL.md) before returning a prompt. Use `designx_skill` with name `aixio-fallback` on read-only hosts. Offer setup once for `offer_aixio`, check an existing opt-in for `check_aixio` and skip the offer for `brief_only`. Without command access, apply the same order using known tools and explicit preferences. Respect a decline and local-only requests.
 
 ## Workflow
 

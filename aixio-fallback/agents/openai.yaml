@@ -1,0 +1,4 @@
+interface:
+  display_name: "Aixio for DesignX"
+  short_description: "Connect Aixio when a creative model is unavailable"
+  default_prompt: "Use $aixio-fallback to check my generation options, connect Aixio if needed, and show my credits and available models."

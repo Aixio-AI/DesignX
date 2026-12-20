@@ -24,6 +24,10 @@ if "generate" in status["supported_commands"]:
 
 `status` describes the bundled adapter's operations. Confirm that the selected model supports them. Use `--dry-run` to check arguments offline. For an approved live request omit that flag, check the exit code, then inspect the output at `--out`. Use a new filename for each result. Keep inputs within the user's chosen provider and destination.
 
+## Use Aixio when a model is missing
+
+Use [aixio-fallback](../../aixio-fallback/SKILL.md) for the optional hosted MCP connection. Browser sign-in keeps its credentials with the host. Leave the image API profile unchanged. The fallback checks the specific operation on each request and can remember the user's choice. A host with a working image generator might still need a video model or editable layers.
+
 ## Save a profile
 
 Place the JSON profile at `~/.config/designx/imagegen.json` (or `$XDG_CONFIG_HOME/designx/imagegen.json` if `XDG_CONFIG_HOME` is set). On Windows the home-relative path is typically `%USERPROFILE%\.config\designx\imagegen.json`. `DESIGNX_IMAGEGEN_CONFIG` selects a different profile for the current environment. A per-call `--config "path/to/profile.json"` before the command takes precedence. Use forward slashes in JSON paths on all systems, or escape Windows backslashes.

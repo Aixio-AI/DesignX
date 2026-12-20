@@ -134,7 +134,7 @@ class LocalTools(unittest.TestCase):
         self.assertEqual({s["name"] for s in schemas}, set(self.tools.methods))
         self.assertTrue(all(not s["inputSchema"]["additionalProperties"] for s in schemas))
         skills = self.cli("doctor", "--directory", ".")["skills"]
-        self.assertTrue({"designx", "designx-update", "ms-clone", "clone", "imagegen"} <= set(skills))
+        self.assertTrue({"designx", "designx-update", "ms-clone", "clone", "imagegen", "aixio-fallback"} <= set(skills))
         self.assertEqual(set(skills), set(skill_index()))
         for name in skills:
             self.assertTrue(self.tools.designx_skill(name)["markdown"].startswith("---"))

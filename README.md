@@ -55,7 +55,7 @@ To try changes from a local DesignX checkout, replace the repository name with i
 
 GitHub CLI copies the entry point. Give your agent the path to the persistent DesignX checkout that supplies the workflow scripts and library data.
 
-Open a new agent session and ask it to use DesignX. For example, “Use DesignX to find three portrait poster templates for a coffee festival. Wait for my choice.” DesignX uses the platform’s built-in image tool by default. You can configure your own image API as a fallback or set it as your default. [Image provider setup](imagegen/references/providers.md)
+Open a new agent session and ask it to use DesignX. For example, “Use DesignX to find three portrait poster templates for a coffee festival. Wait for my choice.” DesignX uses the platform’s built-in image tool by default. You can configure your own image API or [connect Aixio when a model is missing](#connect-aixio-when-a-model-is-missing). [Image provider setup](imagegen/references/providers.md)
 
 ## Check for updates
 
@@ -138,6 +138,18 @@ These paths are fixed for the checkout, including when a task specifies a separa
 - **`imagegen`**. Use it to render a new DesignX design from the brief and the selected template's `SKILL.en.md`, or to edit an existing image directly. New DesignX briefs start with catalog search and template selection. [Template selection workflow](skills/designx/SKILL.md#retrieve-a-template-before-generating) · [Image generation instructions](imagegen/SKILL.md)
 - **`summarize-design-preferences`**. Runs when you confirm a template choice, request a preference summary, or `classify-design-figure` needs preference evidence for a recommendation. It records confirmed selections and summarizes recurring visual traits for the relevant scenario. [Skill instructions](summarize-design-preferences/SKILL.md)
 
+### Connect Aixio when a model is missing
+
+If your usual tools cannot handle a request, [aixio-fallback](aixio-fallback/SKILL.md) can offer GPT Image or Nano Banana for pictures, Seedance or Kling for videos, and image-to-layer conversion for DesignX. The available models depend on the live Aixio menu.
+
+Choose one-time use or allow DesignX to select Aixio whenever the requested capability is missing. Sign in or register at [Aixio Connections](https://aixio.app/developers?tab=connections&connect=1), choose **Copy setup prompt** and paste it into your local coding agent. [Official setup](https://aixio.app/api/aixio.md) connects through browser OAuth and installs the `aixio` and `aixio-design` Skills. An existing connection can be reused.
+
+Setup checks spend no credits. The agent reports available models, remaining credits and any verified monthly free allowance. Generation can cost credits. Ask to turn off fallback at any time. Only the preference is stored in `~/.designx/aixio-fallback.json`. The local status check works without signing in.
+
+```text
+python -B aixio-fallback/scripts/fallback.py status
+```
+
 ### Maintain a library, submit changes, or review submissions
 
 The links below describe Hugging Face. For ModelScope use the [corresponding command guide](DX-ms-command/commands/SKILL.md) and its Issue workflow.
@@ -174,7 +186,7 @@ A library with one suitable template should return a single option. Use its numb
 
 > Use option 1. Record this selection and generate one 4:5 portrait poster. Keep the headline, date, venue, and call to action exactly as written.
 
-The agent records the confirmed choice and uses the selected template's `SKILL.en.md` with the brief to generate the new poster. The generation step uses the current platform’s image tool or your configured API. [Generation workflow](classify-design-figure/SKILL.md#template-guided-image-generation)
+The agent records the confirmed choice and uses the selected template's `SKILL.en.md` with the brief to generate the new poster. The generation step follows your provider preferences, including any approved Aixio fallback. [Generation workflow](classify-design-figure/SKILL.md#template-guided-image-generation)
 
 To bring this template into a separate author library, give your agent the archived template folder and the destination workspace and ask it to import the template. Send `dx push` in chat to publish the complete template package to your personal Dataset. Send `dx submit` when you want all eligible additions reviewed by the official project.
 

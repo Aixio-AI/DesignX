@@ -15,7 +15,7 @@ from portable_files import checked_child
 
 
 ROOT = Path(__file__).resolve().parents[3]
-SKILL_ROOTS = ("skills/designx", "designx-update", "classify-design-figure", "imagegen",
+SKILL_ROOTS = ("skills/designx", "designx-update", "classify-design-figure", "imagegen", "aixio-fallback",
                "rewrite-reverse-image-prompt", "summarize-design-preferences", *COMMANDS.values())
 MAX_REQUEST = 65536
 TOOL_FORMATS = ("json", "chat-completions", "responses", "anthropic", "gemini")

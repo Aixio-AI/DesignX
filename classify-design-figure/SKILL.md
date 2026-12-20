@@ -15,7 +15,7 @@ Follow [the host capability rules](../skills/designx/SKILL.md#host-capabilities)
 
 - With a read-only bridge, use `designx_search` and `designx_template` for the local files it exposes. Describe the actual search scope and ask for a confirmed choice using ordinary text if the host has no choice widget.
 - With only text or metadata, rank the supplied candidates provisionally. Identify which layout details remain unverified. Use a host with vision to inspect references before claiming visual review or archiving a visually verified template. When web access is unavailable, use supplied sources and distinguish unverified claims.
-- If the host lacks private storage, skip preference reads and writes and use the current brief. If rendering is unavailable, provide a usable generation brief after selection. Never report an unperformed search, inspection, write or render as complete.
+- If the host lacks private storage, skip preference reads and writes and use the current brief. If rendering remains unavailable after [provider selection](../imagegen/SKILL.md#choose-the-image-provider) and any permitted fallback, provide a usable generation brief after selection. Never report an unperformed search, inspection, write or render as complete.
 
 ## Dataset platform
 
