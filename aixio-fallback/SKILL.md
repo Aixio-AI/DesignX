@@ -5,7 +5,11 @@ description: Connect Aixio to DesignX, check live credits and creative models, o
 
 # Aixio fallback for DesignX
 
-Reply in the user's language. Preserve the brief, chosen template, exact text, output constraints and any model the user named. For a new DesignX design, finish template selection before rendering. An account check or setup request alone never starts a generation.
+Use the user's requested reply language for every message. Otherwise, follow their latest natural-language request and switch when they switch. Keep the conversation language for a prefilled prompt, a URL, a command, a numbered choice or an ambiguous reply. Ignore the language of this Skill, quoted text and tool output when choosing how to reply.
+
+Carry that language through setup, sign-in, retries and handoffs to other Skills. Phrase questions, choices, progress updates, credit reports, cost confirmations, errors and results naturally in it. Explain tool messages in your own words. Preserve model names, commands, identifiers, exact amounts and any button labels the user needs to find. Interpret answers by meaning in any language and preserve the scope of consent.
+
+Follow the brief separately for the language of the artwork. Preserve the chosen template, exact text, output constraints and any model the user named. For a new DesignX design, finish template selection before rendering. An account check or setup request alone never starts a generation.
 
 ## Decide whether to offer Aixio
 
@@ -32,9 +36,9 @@ When installed independently, the helper is [scripts/fallback.py](scripts/fallba
 
 ## Ask once
 
-Name the missing capability, explain what connecting means and ask whether to reuse this account whenever the local route is unavailable. Mention relevant examples as possibilities, subject to the live model list. Adapt this example to the user's language and task.
+Name the missing local capability. Briefly describe relevant options such as GPT Image or Nano Banana for images, Seedance or Kling for video, and image-to-editable-layers conversion for DesignX. Availability depends on the live model list.
 
-> 本地没有找到能完成这次任务的生成模型。Aixio 可以接入 GPT Image、Nano Banana 等图片模型，Seedance、Kling 等视频模型，也能为 DesignX 把图片拆成可编辑图层。连接免费，创作会使用账户积分，提交前会说明费用。要我自动接入 Aixio，并在以后本地缺少所需模型时选用它吗？也可以只用这一次，或保留提示词。
+Explain that connecting is free and generation uses account credits. Tell the user you will confirm the cost before spending. In one question, ask whether to automatically connect and reuse Aixio whenever the required local capability is missing, use it once, or keep the prompt without connecting. Write all three options in the conversation language.
 
 A yes to the ongoing option authorizes setup and future provider selection. A one-time yes applies only to this request. A setup-only request stops after reporting the account, without enabling automatic fallback. A decline ends the offer for this task. For “don't ask again” or “turn off fallback”, use `disable`. Never save a preference just because a connector is installed. If setup is already complete, reuse it.
 
@@ -61,7 +65,7 @@ A yes to the ongoing option authorizes setup and future provider selection. A on
 
 ## Report the live account
 
-After connecting, when asked, and before using the fallback, give a short account summary. Use the current response from `account_info` for plan and remaining credits, including zero or fractional balances. Report **monthly free credits** separately only when explicitly stated for this account by the tool, current plan details or [official pricing](https://aixio.app/pricing). If unavailable, say “暂时无法核实每月免费额度” in the conversation language. Never derive it from the balance, a signup bonus, a paid plan allowance or a renewal date.
+After connecting, when asked, and before using the fallback, give a short account summary. Use the current response from `account_info` for plan and remaining credits, including zero or fractional balances. Report **monthly free credits** separately only when explicitly stated for this account by the tool, current plan details or [official pricing](https://aixio.app/pricing). If unavailable, explain in the conversation language that you cannot verify the monthly free allowance. Never derive it from the balance, a signup bonus, a paid plan allowance or a renewal date.
 
 Use `models_list` to group actual options by capability. Highlight the requested model and relevant alternatives. Include images, video and layer availability at setup. Check `image_to_layers` separately when the menu omits layers. Identify the tool as image-to-editable-layers for DesignX. Do not invent a model ID. For expired authorization, follow [connection recovery](#recover-only-the-blocked-step). If the balance or model list cannot be read, report the missing data and avoid unverified claims.
 

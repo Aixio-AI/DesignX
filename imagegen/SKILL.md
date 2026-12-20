@@ -5,7 +5,7 @@ description: "Generate or edit raster images when the task benefits from AI-crea
 
 # Image Generation Skill
 
-For every reply, use the user's requested reply language or their current [conversation language](../skills/designx/SKILL.md#conversation-language). Follow the language requested for visible image text and preserve any exact wording the user supplies.
+For every reply, use the user's requested reply language or their current [conversation language](../skills/designx/SKILL.md#conversation-language). Carry it into provider setup and Aixio handoffs, including consent prompts, cost estimates and error explanations. Follow the language requested for visible image text and preserve any exact wording the user supplies.
 
 Generates or edits images for the current project (for example website assets, game assets, UI mockups, product mockups, wireframes, logo design, photorealistic images, or infographics).
 
