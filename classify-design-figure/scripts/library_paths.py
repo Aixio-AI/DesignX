@@ -9,6 +9,13 @@ from stdio_utf8 import configure_utf8
 from workspace_lock import archive_lock
 
 
+def template_key(identifier):
+    """Match a catalog path and its stable template ID across recommendation rounds."""
+    if not isinstance(identifier, str) or not identifier.strip():
+        raise ValueError("Expected a nonempty template ID or catalog path.")
+    return identifier.strip().replace("\\", "/").rstrip("/").rsplit("/", 1)[-1].casefold()
+
+
 def template_directory(library, skill_path):
     """Resolve an untrusted catalog path, even if the template is not downloaded."""
     if (not isinstance(skill_path, str) or not skill_path.startswith("items/")

@@ -1,6 +1,6 @@
 ---
 name: ms-clone
-description: ModelScope (魔搭). Use for dx clone or a request to initialize a local workspace from the official DesignX catalog and search index or restore the three author records from a personal Dataset.
+description: ModelScope. Use for dx clone or a request to initialize a local workspace from the official DesignX catalog and search index or restore the three author records from a personal Dataset.
 ---
 
 # dx clone

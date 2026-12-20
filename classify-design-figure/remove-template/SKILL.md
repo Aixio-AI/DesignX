@@ -1,9 +1,11 @@
 ---
 name: remove-template
-description: Remove one template by its exact tpl- ID from a local DesignX author library, or preview the removal. Use for requests such as “移除模板 tpl-0123456789abcdef0123” or “delete this template from my library”. Update the catalog, SQLite index and operation log together. Keep local assets and remote datasets.
+description: Remove one template by its exact tpl- ID from a local DesignX author library, or preview the removal. Use for requests such as “Remove template tpl-0123456789abcdef0123” or “delete this template from my library”. Update the catalog, SQLite index and operation log together. Keep local assets and remote datasets.
 ---
 
 # Remove one local template
+
+Use the user's [conversation language](../../skills/designx/SKILL.md#conversation-language) for every message, including questions, previews, errors and results.
 
 Use this workflow when the user asks to remove a template or supplies the ID in response to a removal question. An ID in an example, lookup or design request does not authorize deletion.
 

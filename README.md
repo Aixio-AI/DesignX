@@ -1,6 +1,6 @@
 # DesignX
 
-DesignX turns design references into reusable templates, finds a template for a new brief, and generates a design after you choose a template. You can use the same workflows from an Agent Skills client, a local CLI, a JSON tool adapter or an MCP client. DesignX also tracks confirmed choices and helps you maintain your own template library.
+DesignX turns design references into reusable templates and finds matches for a new brief. Choose a template, request a fresh batch of unseen templates or create an original from the brief. You can use the same workflows from an Agent Skills client, a local CLI, a JSON tool adapter or an MCP client. DesignX also tracks confirmed choices and helps you maintain your own template library.
 
 **Using the repository URL in chat?** Paste a request such as “https://github.com/Aixio-AI/DesignX 用这个 SKILL，给我生成一个介绍深圳的海报”. On first use, an agent with local access suggests a library folder, usually `~/DesignX`. You can accept it or specify a different folder. Setup installs a personal Skill that reuses the library across conversations.
 
@@ -126,7 +126,7 @@ These paths are fixed for the checkout, including when a task specifies a separa
 
 ### Find or archive a template
 
-- **`classify-design-figure`**. Use when you want template recommendations for a brief or want to classify and archive a reference image or multipage set. For recommendations, it ranks up to 10 templates and waits for your choice before generation. To archive a template, give the agent the path to the image or folder. This Skill classifies the reference, archives it, and updates the local library. [Skill instructions](classify-design-figure/SKILL.md)
+- **`classify-design-figure`**. Use when you want template recommendations for a brief or want to classify and archive a reference image or multipage set. Each round shows up to 10 templates followed by “以上模板都不好，重新推荐” (show unseen templates) and “以上模板都不好，原创生成” (create an original). To archive a template, give the agent the path to the image or folder. This Skill classifies the reference, archives it, and updates the local library. [Skill instructions](classify-design-figure/SKILL.md)
 
 ### Remove a local template
 
@@ -135,7 +135,7 @@ These paths are fixed for the checkout, including when a task specifies a separa
 
 ### Generate an image and remember your choice
 
-- **`imagegen`**. Use it to render a new DesignX design from the brief and the selected template's `SKILL.en.md`, or to edit an existing image directly. New DesignX briefs start with catalog search and template selection. [Template selection workflow](skills/designx/SKILL.md#retrieve-a-template-before-generating) · [Image generation instructions](imagegen/SKILL.md)
+- **`imagegen`**. Render a design with a chosen template, [create directly from the brief](skills/designx/SKILL.md#generate-directly-from-the-brief) or edit an existing image. Ask to skip references up front to bypass the catalog. [Template selection workflow](skills/designx/SKILL.md#retrieve-a-template-before-generating) · [Image generation instructions](imagegen/SKILL.md)
 - **`summarize-design-preferences`**. Runs when you confirm a template choice, request a preference summary, or `classify-design-figure` needs preference evidence for a recommendation. It records confirmed selections and summarizes recurring visual traits for the relevant scenario. [Skill instructions](summarize-design-preferences/SKILL.md)
 
 ### Connect Aixio when a model is missing
@@ -180,7 +180,7 @@ You should get a catalog entry and a folder under the checkout's `items/poster/`
 
 > Follow `classify-design-figure/SKILL.md` and search this checkout's `catalog.json` for a 4:5 portrait poster for a local coffee festival. The headline is “Riverside Coffee Festival.” Include “18 September, 10 AM–4 PM,” “Riverside Market Hall,” and “Reserve your free ticket.” Show the available candidates, preview them, and explain which layout best fits the copy. Wait for my selection.
 
-A library with one suitable template should return a single option. Use its number or exact template ID in your reply.
+With four recommended templates, options 1–4 select a template, option 5 searches again, and option 6 creates an original poster. Every new search for this brief excludes all previously displayed templates. Only template selections update your preferences.
 
 **3. Confirm the template and generate the poster.**
 
@@ -201,7 +201,7 @@ Run `./dx sync-local` to merge official catalog and index updates into the local
 - **Setup and sync** cover `dx init`, `dx fork`, `dx sync-local`, `dx sync-upstream`, `dx clone`, `dx fetch`, and `dx pull`. A default clone reuses existing root records and initializes missing records from one pinned source.
 - **Publish your library** with `dx push`. [Publishing instructions](DX-hf-command/commands/references/dx-commands.md#publish-an-author-library)
 - **Official contributions and releases** cover `dx submit`, `dx merge`, `dx revert`, and `dx release`. The `dx review` alias starts the `dx merge` workflow. [Review and merge](DX-hf-command/commands/merge/SKILL.md)
-- **Template lookup** uses `dx search "coffee poster" --limit 3` to rank the complete selected catalog and cache a preview of every page of each result. Add `--no-previews` for ranking alone. [Template retrieval](classify-design-figure/SKILL.md#retrieve)
+- **Template lookup** uses `dx search "coffee poster" --limit 3` to rank the complete selected catalog and cache a preview of every page of each result. Add `--no-previews` for ranking alone. Repeat `--exclude ID` for each template already shown to [request another batch](classify-design-figure/SKILL.md#recommend-again). [Template retrieval](classify-design-figure/SKILL.md#retrieve)
 
 ## Connect a template library
 

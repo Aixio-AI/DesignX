@@ -9,7 +9,7 @@ For every reply, use the user's requested reply language or their current [conve
 
 Generates or edits images for the current project (for example website assets, game assets, UI mockups, product mockups, wireframes, logo design, photorealistic images, or infographics).
 
-For a new design requested with DesignX, complete the [DesignX template retrieval and selection workflow](../skills/designx/SKILL.md#retrieve-a-template-before-generating) before using the generation steps below.
+For DesignX creation requests, [generate directly from the brief](../skills/designx/SKILL.md#generate-directly-from-the-brief) when the user selects original generation or explicitly requests no references. Proceed to provider selection below with an original prompt and exclude the rejected materials from inputs. Otherwise follow [template retrieval and selection](../skills/designx/SKILL.md#retrieve-a-template-before-generating).
 
 When the user also asks to add the generated result to a DesignX library, pass it to [classify-design-figure](../classify-design-figure/SKILL.md#archive-and-maintain) for local archiving and operation logging.
 

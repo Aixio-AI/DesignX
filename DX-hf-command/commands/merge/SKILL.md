@@ -7,7 +7,7 @@ description: Handle DesignX submission reviews and merges from AIXIO/DesignX Dis
 
 For every reply, use the user's requested reply language or their current [conversation language](../../../skills/designx/SKILL.md#conversation-language). Explain the review controls in that language and include the exact button labels when needed. Follow the [host capabilities](../../../skills/designx/SKILL.md#host-capabilities) for execution and approvals.
 
-Use one workflow for every maintainer request to review or merge a submission from [DesignX Discussions](https://huggingface.co/datasets/AIXIO/DesignX/discussions). Natural-language requests such as “审核一下” with a Discussion link, `dx merge`, and the legacy `dx review` alias all start this workflow. Identify the submission by its Discussion URL or number, or use the Discussion already under review. Resolve the DesignX checkout root as the directory containing `DX-hf-command/`. Work from read-only inputs and use a separate review directory for each pinned submission.
+Use one workflow for every maintainer request to review or merge a submission from [DesignX Discussions](https://huggingface.co/datasets/AIXIO/DesignX/discussions). Natural-language requests such as “Review this submission” with a Discussion link, `dx merge`, and the legacy `dx review` alias all start this workflow. Identify the submission by its Discussion URL or number, or use the Discussion already under review. Resolve the DesignX checkout root as the directory containing `DX-hf-command/`. Work from read-only inputs and use a separate review directory for each pinned submission.
 
 **Maintainer acceptance authorizes publication to `AIXIO/DesignX` on `main`.** After the maintainer confirms the saved choices or explicitly accepts templates in chat, record the decisions, complete technical validation and repairs, and merge every accepted template that passes. Finish the workflow by verifying the official commit and its matching private ledger records. Keep accepted items with unresolved technical blockers pending and report the specific blocker.
 
@@ -65,7 +65,7 @@ Create `manifest.json` in the review directory with this structure:
 
 Use the proposed catalog labels in Type, Scenario, Purpose, Domain, Subject, Visual Style, and Color Palette order. Use `—` for an unknown label. Use POSIX image paths relative to the manifest directory, ordered as in `reference_assets`. An item with a blocking problem takes an `issue` string explaining it and may have an empty image list. Run the gallery helper with Python 3.11 or later.
 
-The page shows the proposed classification and all reference pages. The maintainer can mark each template accepted or rejected and optionally enter a reason. **全部通过** marks all selectable templates accepted, including items provisionally marked rejected. Reasons are blank by default.
+The page shows the proposed classification and all reference pages. The maintainer can mark each template accepted or rejected and optionally enter a reason. The **Approve all** button (`#approve-all`) marks all selectable templates accepted, including items provisionally marked rejected. Reasons are blank by default.
 
 If the maintainer can reach this machine’s loopback address, start the gallery from the manifest. The default enables local autosave. With a remote runner, blocked loopback access or no background processes, go directly to the private static export below. Never expose the review service on a public interface.
 
@@ -75,7 +75,7 @@ python "DX-hf-command/commands/merge/scripts/review_gallery.py" "REVIEW_DIR/mani
 
 Run the gallery on the maintainer’s machine and share its returned loopback `url` as the primary link in the first reply that presents the gallery. Keep the manifest path for this chat's active review. The page saves changes locally and restores them on reload. In the language the maintainer is using, explain that accepted templates will be published to `AIXIO/DesignX` `main` after technical validation. Ask them to finish selecting, wait for the page to report the save, and reply with the equivalent of “continue” in the chat.
 
-When the maintainer replies **继续**, **continue**, or the equivalent in their language, take the current selection from that review session.
+When the maintainer replies **continue** or the equivalent in their language, take the current selection from that review session.
 
 ```text
 python "DX-hf-command/commands/merge/scripts/review_gallery.py" "REVIEW_DIR/manifest.json" --saved

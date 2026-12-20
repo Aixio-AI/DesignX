@@ -73,16 +73,19 @@ class DesignXTools:
             raise ValueError("Unknown Skill. See designx_info for available names.")
         return {"name": name, "path": path.relative_to(ROOT).as_posix(), "markdown": read_text(ROOT, path)}
 
-    def designx_search(self, query: str, limit: int = 10) -> dict:
-        """Rank local catalog matches by short keywords, e.g. coffee poster. Return 1 to 20 candidates."""
-        return self.search(query, limit, previews=False)
+    def designx_search(self, query: str, limit: int = 10, shown_ids: list[str] | None = None) -> dict:
+        """Rank up to 20 matches. Pass all template IDs or paths already shown for this brief in shown_ids."""
+        return self.search(query, limit, previews=False, shown_ids=shown_ids)
 
-    def search(self, query, limit, *, previews):
+    def search(self, query, limit, *, previews, shown_ids=None):
         """Only the standalone CLI may retrieve or create preview files."""
         if not isinstance(query, str) or not query.strip() or len(query) > 1024 or "\0" in query:
             raise ValueError("Supply a query of 1 to 1024 characters.")
         if type(limit) is not int or not 1 <= limit <= 20:
             raise ValueError("Choose a limit from 1 to 20.")
+        if shown_ids is not None and (not isinstance(shown_ids, list) or any(
+                not isinstance(item, str) or not item.strip() for item in shown_ids)):
+            raise ValueError("shown_ids must be a list of template IDs or catalog paths.")
         catalog = self.directory / "catalog.json"
         for name in ("catalog.json", "search-index.sqlite3", "items"):
             checked_child(self.directory, name)
@@ -96,7 +99,11 @@ class DesignXTools:
         cmd = [sys.executable, "-B", "-X", "utf8", str(script), *source, "--query=" + query, "--limit", str(limit)]
         if not previews:
             cmd.append("--no-previews")
-        run = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=300 if previews else 90)
+        # Use stdin so long histories do not exceed the Windows command-line limit.
+        if shown_ids:
+            cmd.append("--exclude-stdin")
+        run = subprocess.run(cmd, input=json.dumps(shown_ids).encode() if shown_ids else b"",
+                             capture_output=True, timeout=300 if previews else 90)
         if run.returncode:
             raise ValueError("Catalog search failed. Check the local catalog, matching index and dependencies.")
         return {"scope": source[0][2:], **json.loads(run.stdout)}
@@ -116,10 +123,13 @@ class DesignXTools:
         for name, fn in self.methods.items():
             properties, required = {}, []
             for key, p in inspect.signature(fn).parameters.items():
-                field = {"type": {int: "integer", str: "string"}[p.annotation]}
+                if p.annotation == list[str] | None:
+                    field = {"type": "array", "items": {"type": "string"}}
+                else:
+                    field = {"type": {int: "integer", str: "string"}[p.annotation]}
                 if p.default is inspect.Parameter.empty:
                     required.append(key)
-                else:
+                elif p.default is not None:
                     field["default"] = p.default
                 properties[key] = field
             yield {"name": name, "description": fn.__doc__,
@@ -185,6 +195,8 @@ def main(argv):
         if name == "search":
             sub.add_argument("query")
             sub.add_argument("--limit", type=int, default=10)
+            sub.add_argument("--exclude", action="append", metavar="ID",
+                             help="Exclude a previously shown template ID or path. Repeat as needed.")
             sub.add_argument("--no-previews", action="store_true", help="Only rank matches, without downloads or writes")
     args = parser.parse_args(argv)
     try:
@@ -199,7 +211,7 @@ def main(argv):
                 raise ValueError("JSON request exceeds 64 KiB.")
             result = tools.call(json.loads(raw.decode("utf-8-sig")))
         elif args.command == "search":
-            result = tools.search(args.query, args.limit, previews=not args.no_previews)
+            result = tools.search(args.query, args.limit, previews=not args.no_previews, shown_ids=args.exclude)
         else:
             result = tools.diagnostics(requested=args.platform, detect=args.detect, refresh=args.refresh)
         print(json.dumps(result, ensure_ascii=False))

@@ -1,6 +1,6 @@
 ---
 name: classify-design-figure
-description: Search the complete selected DesignX catalog and rank templates by fit. Reuse downloaded template files and fetch missing files on demand. Recommend up to 10 templates and wait for a selection before generation. Classify and archive references or prepared templates. Route requests to remove a template by ID to the remove-template Skill.
+description: Search the complete selected DesignX catalog and rank templates by fit. Recommend up to 10 templates plus choices to see a fresh batch or generate an original design. Classify and archive references or prepared templates. Route requests to remove a template by ID to the remove-template Skill.
 ---
 
 # Classify, Archive, and Select Design Templates
@@ -9,13 +9,15 @@ For every reply, use the user's requested reply language or their current [conve
 
 For a request to remove a template by ID, follow [Remove a local template](remove-template/SKILL.md) directly. Skip the search, recommendation and generation steps.
 
+If the user explicitly asks to create without references, skip the catalog and [generate directly from the brief](../skills/designx/SKILL.md#generate-directly-from-the-brief).
+
 ## Host capabilities
 
 Follow [the host capability rules](../skills/designx/SKILL.md#host-capabilities) with any model or framework. In a process API, set the working directory to this Skill folder, use the checkout's Python 3.11+ interpreter and pass each argument separately. In command examples, replace quoted names such as `"CATALOG"` with actual paths or values. Keep native paths for local files and use forward slashes inside Dataset paths. The search and ranking scripts use Python's standard library. Install Pillow for image inspection and archiving.
 
 - With a read-only bridge, use `designx_search` and `designx_template` for the local files it exposes. Describe the actual search scope and ask for a confirmed choice using ordinary text if the host has no choice widget.
 - With only text or metadata, rank the supplied candidates provisionally. Identify which layout details remain unverified. Use a host with vision to inspect references before claiming visual review or archiving a visually verified template. When web access is unavailable, use supplied sources and distinguish unverified claims.
-- If the host lacks private storage, skip preference reads and writes and use the current brief. If rendering remains unavailable after [provider selection](../imagegen/SKILL.md#choose-the-image-provider) and any permitted fallback, provide a usable generation brief after selection. Never report an unperformed search, inspection, write or render as complete.
+- If the host lacks private storage, skip preference reads and writes and use the current brief. If rendering remains unavailable after [provider selection](../imagegen/SKILL.md#choose-the-image-provider) and any permitted fallback, provide a usable generation prompt. Never report an unperformed search, inspection, write or render as complete.
 
 ## Dataset platform
 
@@ -25,13 +27,32 @@ Follow the [platform selection rules](../skills/designx/SKILL.md#choose-the-data
 
 **Always search the complete selected catalog and rank candidates by fit, regardless of download status. Local-first applies only to retrieving files.** A suitable downloaded template does not end the search. Reuse verified local files for each candidate. Fetch only the missing files needed to assess or use that candidate.
 
-## Required template selection
+## Recommendation choices
 
-**Present up to 10 ranked recommendations in the conversation, then wait for the user to select a template.** Apply this workflow to each new retrieval request, including a request to generate a design immediately using the library. Provide stable numbers, names and IDs, previews when available, and a brief reason for each recommendation. Mark one best recommendation as a proposal. Finish the recommendation turn by inviting the user to choose.
+Present up to 10 ranked templates. Provide stable numbers, names and IDs, previews when available, and a brief reason for each recommendation. Mark one best recommendation as a proposal.
+
+**Always append both actions after the N displayed templates**, in the numbered list and the choice widget itself, including subsequent rounds. Use the [localized labels](references/recommendation-labels.json) for the user's conversation language. Translate the examples below when a matching translation is unavailable.
+
+| Number | English example | Composer field | Action |
+| --- | --- | --- | --- |
+| N + 1 | None of these templates fit. Show more templates | `recommend_again_option` | [Show a fresh batch](#recommend-again) without generating. |
+| N + 2 | None of these templates fit. Create an original | `original_option` | [Generate directly from the brief](../skills/designx/SKILL.md#generate-directly-from-the-brief) without another selection prompt. |
+
+Resolve the current round's number, label or equivalent user wording before looking up a template. With 10 templates, option 11 shows more templates and option 12 creates an original. Neither counts toward ranking, preview numbering, the 60/40 split or preference history. Negative feedback alone selects neither action.
+
+Pass the conversation's language tag as `language` in the composer input. Use each returned `label` in the numbered list and matching button. If a translation is missing, write it in the user's language. Keep action codes internal.
 
 **Use a 60/40 split when 10 recommendations are available.** Lock up to 6 options based solely on the current brief before reading preference history. Fill up to 4 remaining slots with distinct options that fit the brief and confirmed history, and explain the evidence for each. Use the current-brief ranking for any remaining slots and report the actual split.
 
-An explicit selection identifies one template, such as “use option 3,” “use your top recommendation” after the list is displayed, or a specific Template Skill ID or path supplied by the user. A request to generate, an instruction to use DesignX, or a request to recommend the best template does not select one. Wait for the explicit selection before calling an image-generation tool, producing a final design, or recording a template choice. When the user has already explicitly named the exact template to use, continue with that template without a new recommendation round.
+An explicit selection identifies one template, such as “use option 3,” “use your top recommendation” after the list is displayed, or a specific Template Skill ID or path supplied by the user. A request to generate, an instruction to use DesignX, or a request to recommend the best template does not select one. Require a selection only to use a template or record a choice. When the user has already explicitly named the exact template to use, continue with that template without a new recommendation round.
+
+## Recommend again
+
+Keep a cumulative `shown_ids` list for the current brief only. Include every template actually displayed in every prior round, including personalized picks. The composer returns the updated list. If fewer templates were displayed, retain only previously shown IDs and those actually presented. Start fresh for a new brief.
+
+1. Keep the original requirements and incorporate any new feedback. Search the full catalog again, excluding all `shown_ids` **before the result limit**. Pass `shown_ids` to `designx_search`, repeat `--exclude ID` for `dx search` or `search_catalog.py`, or pipe the JSON array to `search_catalog.py --exclude-stdin`. IDs and catalog paths are equivalent.
+2. Build a new comparison batch from unseen candidates. Prefer clearly different compositions and styles within the brief. Inspect previews to avoid near-duplicate variants. Pass the cumulative `shown_ids` into `compose_recommendations.py` before allocating preference slots. Never shuffle old options back in or log the action as a selection.
+3. Show only fresh matches, even if fewer than 10 remain. Renumber from 1 and append both [choices](#recommendation-choices). If no suitable unseen templates remain, say so and offer to adjust the brief or create an original. Do not repeat the old batch, loop automatically, generate or spend credits.
 
 ## Catalog structure
 
@@ -146,7 +167,7 @@ When the user asks to add multiple templates in one request, queue the templates
 1. Inspect the highest-resolution source and every page or screen in a multi-image template.
 2. Determine the template boundary before classification. Treat one coherent folder as one template unless the user explicitly asks to split it.
 3. Preserve selected source images unchanged.
-4. Use reliable source titles and keyword lists as semantic evidence, but inspect pixels whenever they are available. Treat phrases such as “手机海报” and “电脑界面” as format descriptions, not proof that the Subject is a phone or computer.
+4. Use reliable source titles and keyword lists as semantic evidence, but inspect pixels whenever they are available. Treat phrases such as “mobile poster” and “desktop interface” as format descriptions. Check the depicted subject independently.
 5. Match the ordered image-content digest with archived templates. Return the existing Template Skill when each page has identical bytes in the same order, regardless of filenames.
 6. For UI references, distinguish provenance from taxonomy: a company name may appear in `content`, but Subject must summarize what the interface offers or enables.
 
@@ -233,7 +254,7 @@ Resolve a confirmed option against the numbered list for the current brief. If i
 
 4. Rank the comparison batch from the contact sheet and metadata using only the current brief. Put templates that satisfy the requirements first and rank by category and subject fit, functional fit, aesthetic quality, and adaptation effort. Identify full matches and lock up to 6 distinct recommendations before reading any preference summary.
 5. Choose up to 4 additional recommendations from the same comparison batch using the preference workflow below. Fill gaps with the next best verified matches for the brief. Present up to 10 recommendations in ranked order and label the previews with the corresponding numbers. Give each entry's name, path or ID, reason, and recommendation basis. For a near match, identify its gap and required adaptation. Mark the first entry as the **best recommendation** and explain its aesthetic quality and functional fit. If review yields fewer than 10 suitable options, show those options.
-6. End the recommendation turn and wait for the user to choose. After an explicit choice, invoke the preference Skill to update the store. If generation was requested, adapt the chosen template to the brief and follow [Template-guided image generation](#template-guided-image-generation).
+6. Append [both extra choices](#recommendation-choices) and wait for the user's response. Only an explicit template selection triggers the preference Skill. If generation was requested with that template, follow [Template-guided image generation](#template-guided-image-generation).
 
 For a multi-page deliverable, judge coverage across the planned pages when choosing one template. Choose each output page's layout from the selected template's `SKILL.en.md`.
 
@@ -268,7 +289,7 @@ Keep the library path, catalog path and Dataset platform and revision when used,
 
 ## Template-guided image generation
 
-Start generation only after the user explicitly selects the template to use.
+Apply this section only to an explicitly selected template.
 
 Resolve the selected template directory using [Retrieve](#retrieve). Read its `metadata.json` and complete `SKILL.en.md`. If `SKILL.en.md` is unreadable or `generation_ready` is `false`, report that the template lacks full English design instructions and stop the image-generation workflow. For Python plot templates, use the archived plotting procedure when the user asks for a reproducible plot. For image templates, use `SKILL.en.md` as the sole source for the template's design instructions. Build each prompt from those instructions and the current brief, including relevant findings from [Research the brief](#research-the-brief). Reuse the sources verified during recommendation and fill any gaps introduced by the selected template or changes to the brief.
 
@@ -317,7 +338,7 @@ and ratio expressions in `--query`; 2:5 means width:height, not height:width.
 
 Type must describe the actual artifact, not its proportions. A tall recruitment,
 recognition, birthday, or event announcement poster remains `Poster`; it is not a
-`Banner` because its source tags include roll-up stand / 易拉宝. Use `Banner` for an
+`Banner` because its source tags include roll-up stand. Use `Banner` for an
 actual strip advertisement, web banner, or promotional carousel placement supported
 by content/context. A wide canvas alone does not establish Banner either.
 

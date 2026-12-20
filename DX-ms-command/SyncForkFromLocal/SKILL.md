@@ -1,6 +1,6 @@
 ---
 name: ms-sync-fork-from-local
-description: ModelScope (魔搭). Route DesignX author requests to the dx commands that synchronize a personal Dataset, publish template files, or submit all eligible additions to the official library for review.
+description: ModelScope. Route DesignX author requests to the dx commands that synchronize a personal Dataset, publish template files, or submit all eligible additions to the official library for review.
 ---
 
 # SyncForkFromLocal

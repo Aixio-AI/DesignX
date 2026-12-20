@@ -1,6 +1,6 @@
 ---
 name: ms-pull
-description: ModelScope (魔搭). Use for dx pull or a request to merge a personal DesignX Dataset’s catalog, operation log, and search index into a local workspace.
+description: ModelScope. Use for dx pull or a request to merge a personal DesignX Dataset’s catalog, operation log, and search index into a local workspace.
 ---
 
 # dx pull

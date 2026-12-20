@@ -5,11 +5,11 @@ description: Connect Aixio to DesignX, check live credits and creative models, o
 
 # Aixio fallback for DesignX
 
-Use the user's requested reply language for every message. Otherwise, follow their latest natural-language request and switch when they switch. Keep the conversation language for a prefilled prompt, a URL, a command, a numbered choice or an ambiguous reply. Ignore the language of this Skill, quoted text and tool output when choosing how to reply.
+Use the user's requested reply language, or follow their current [conversation language](../skills/designx/SKILL.md#conversation-language) for every message. Switch when they switch. Keep the conversation language for a prefilled prompt, a URL, a command, a numbered choice or an ambiguous reply. Ignore the language of this Skill, quoted text and tool output when choosing how to reply.
 
 Carry that language through setup, sign-in, retries and handoffs to other Skills. Phrase questions, choices, progress updates, credit reports, cost confirmations, errors and results naturally in it. Explain tool messages in your own words. Preserve model names, commands, identifiers, exact amounts and any button labels the user needs to find. Interpret answers by meaning in any language and preserve the scope of consent.
 
-Follow the brief separately for the language of the artwork. Preserve the chosen template, exact text, output constraints and any model the user named. For a new DesignX design, finish template selection before rendering. An account check or setup request alone never starts a generation.
+Follow the brief separately for the language of the artwork. Preserve exact text, output constraints and any model the user named. For DesignX images and videos, [generate directly from the brief](../skills/designx/SKILL.md#generate-directly-from-the-brief) when the user selects original generation or explicitly requests no references. Otherwise finish template selection and preserve the selected design. Both routes require the same provider and spending approvals. An account check or setup request alone never starts a generation.
 
 ## Decide whether to offer Aixio
 
@@ -75,4 +75,18 @@ Use the connected `aixio` Skill and current MCP schemas. Use `image_generate` fo
 
 Send only agreed inputs. Obtain permission for any files the user has not already agreed to share with Aixio. Keep archived DesignX template references out of uploads. Explain the credit cost using `price_quote` only for supported operations. A confirmation preview is safe only when the live schema guarantees that no job starts before confirmation, as with `video_generate`. Some image calls charge immediately. Never submit a generation just to discover its price. A saved preference covers routing only. Obtain the user's go-ahead for the paid scope before starting it. If no reliable price is exposed, disclose that and ask before spending. If funds are insufficient, stop and offer a usable brief.
 
-Use the user's words as `request` and keep one `idempotency_key` per paid request. For `needs_confirmation`, show the price, wait for agreement and repeat the identical call with the returned `confirm`. Follow accepted jobs with `job_status`. On timeout resume the same job. Report the actual model and verified output, then refresh the balance via `account_info`. Never treat a queued job as a finished asset.
+Use the user's words as `request` and keep one `idempotency_key` per paid request. For `needs_confirmation`, show the price (for video, use the [complete quote](#video-quote-before-approval)), wait for agreement and repeat the identical call with the returned `confirm`. Follow accepted jobs with `job_status`. On timeout resume the same job. Report the actual model and verified output, then refresh the balance via `account_info`. Never treat a queued job as a finished asset.
+
+## Video quote before approval
+
+**Put all fields below in the same message or question that requests spending approval**, even if the account was summarized earlier. Localize the labels. Use the actual request, a non-charging quote and the selected job's settings. Refresh `account_info` for the quote. If necessary, use a read-only check of the matching generator on the canvas. Never create a job to fill in missing details.
+
+- **Model** — provider, model name and version, generation mode and number of clips.
+- **Style and scene** — visual style, subjects, setting and main action.
+- **Specifications** — duration per clip, aspect ratio and orientation, frame rate, audio on/off and requested sound effects, music or dialogue.
+- **Resolution** — width × height in pixels and quality tier, e.g. 1280 × 720 (720p). Distinguish requested settings from confirmed settings. A list of supported resolutions does not identify the selected one.
+- **Account and current balance** — plan and live available credits.
+- **Cost** — exact total credits for this request, with unit cost for multiple clips when available.
+- **Estimated remaining balance** — current credits minus total cost, using decimal arithmetic. Keep the source precision and label the projection as an estimate. Show any shortfall and stop if funds are insufficient.
+
+Keep unknown fields visible as unverified or pending output. Do not infer a price, balance or specification from a previous job. Include format, codec, bitrate and file size when known. At delivery, verify the actual video and audio properties from the file when available, flag deviations, and report the charge and refreshed balance separately from the estimate.

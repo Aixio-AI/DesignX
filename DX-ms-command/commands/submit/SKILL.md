@@ -1,6 +1,6 @@
 ---
 name: ms-submit
-description: ModelScope (魔搭). Use for dx submit or an author's request to send all eligible new templates together to the official DesignX library, main folder, or public directory for maintainer review.
+description: ModelScope. Use for dx submit or an author's request to send all eligible new templates together to the official DesignX library, main folder, or public directory for maintainer review.
 ---
 
 # dx submit

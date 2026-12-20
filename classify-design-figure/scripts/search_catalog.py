@@ -13,7 +13,7 @@ from pathlib import Path
 
 from archive_template import HIERARCHY, find_or_add
 from image_geometry import canonical_ratio, ORIENTATION_ZH
-from library_paths import checked_child, configure_utf8, metadata_files, sqlite_read_uri, template_directory
+from library_paths import checked_child, configure_utf8, metadata_files, sqlite_read_uri, template_directory, template_key
 
 
 INDEX_SCHEMA = "designx-search-index-v1"
@@ -352,7 +352,17 @@ def main():
     parser.add_argument("--color-palette", action="append", default=[])
     parser.add_argument("--aspect-ratio", action="append", default=[], help="Exact width:height, portrait, landscape, square, or mixed_aspect_ratios; repeat for OR")
     parser.add_argument("--limit", type=int, default=10)
+    parser.add_argument("--exclude", action="append", default=[], metavar="ID",
+                        help="Skip a displayed template ID or catalog path before ranking. Repeat as needed.")
+    parser.add_argument("--exclude-stdin", action="store_true", help="Read an additional JSON list of exclusions from stdin")
     args = parser.parse_args()
+    if args.exclude_stdin:
+        import sys
+        ids = json.load(sys.stdin)
+        if not isinstance(ids, list):
+            parser.error("Expected a JSON list of template IDs")
+        args.exclude.extend(ids)
+    excluded = {template_key(identifier) for identifier in args.exclude}
 
     index = None
     if args.library:
@@ -373,6 +383,8 @@ def main():
             get_metadata = partial(read_metadata, library, index=index)
     try:
         matches = iter_matches(args, catalog, get_metadata)
+        if excluded:
+            matches = (row for row in matches if template_key(row["skill_path"]) not in excluded)
         results = heapq.nsmallest(
             max(args.limit, 0), matches, key=lambda item: (-item["score"], item["skill_path"]),
         )

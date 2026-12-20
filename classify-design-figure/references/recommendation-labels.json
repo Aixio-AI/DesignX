@@ -1,0 +1,14 @@
+{
+  "en": {
+    "recommend_again": "None of these templates fit. Show more templates",
+    "generate_original": "None of these templates fit. Create an original"
+  },
+  "zh": {
+    "recommend_again": "以上模板都不好，重新推荐",
+    "generate_original": "以上模板都不好，原创生成"
+  },
+  "zh-Hant": {
+    "recommend_again": "以上模板都不好，重新推薦",
+    "generate_original": "以上模板都不好，原創生成"
+  }
+}

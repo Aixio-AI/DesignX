@@ -123,7 +123,7 @@ If the source contains no logo, do not add one merely to brand the output. If re
 
 ## Standalone rule
 
-Every final prompt must remain executable after its source image is deleted. Do not write `like the reference`, `same as Image 1`, `keep the original`, `如图`, `参考图`, `同上一页`, or any unresolved visual pointer.
+Every final prompt must remain executable after its source image is deleted. Do not write `like the reference`, `same as Image 1`, `keep the original`, `same as the previous page`, or any equivalent unresolved visual pointer in any language.
 
 For multiple images, output one complete prompt per image in source order. Repeat all relevant shared palette, typography, layout, and rendering rules inside every prompt. Never require a master prompt, previous prompt, or shared block.
 

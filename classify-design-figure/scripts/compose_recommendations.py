@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 import unicodedata
 
-from library_paths import configure_utf8
+from library_paths import configure_utf8, template_key
 
 
 RECOMMENDATION_LIMIT = 10
@@ -147,12 +147,31 @@ def rank_by_preference(baseline, observed_traits, summary):
     return sorted(scores, key=lambda identifier: -scores[identifier]), evidence
 
 
+def action_labels(language):
+    """Return known UI translations. The calling Skill localizes other languages."""
+    if not language:
+        return {}
+    if not isinstance(language, str):
+        raise ValueError("language must be a language tag")
+    tags = language.strip().replace("_", "-").lower().split("-")
+    key = tags[0]
+    if key == "zh" and ("hant" in tags or ("hans" not in tags and {"tw", "hk", "mo"}.intersection(tags))):
+        key = "zh-Hant"
+    path = Path(__file__).resolve().parents[1] / "references" / "recommendation-labels.json"
+    return json.loads(path.read_text(encoding="utf-8")).get(key, {})
+
+
 def compose_recommendations(payload):
     if not isinstance(payload, dict):
         raise ValueError("Expected a JSON object with request_ranked")
 
     full_matches, observed_traits, preference_eligible = read_request_ranking(payload.get("request_ranked"))
-    baseline = sorted(full_matches, key=lambda identifier: not full_matches[identifier])
+    shown = payload.get("shown_ids", [])
+    if not isinstance(shown, list):
+        raise ValueError("shown_ids must be a list of previously displayed template IDs or paths")
+    previous = {template_key(identifier): identifier for identifier in shown}
+    unseen = (identifier for identifier in full_matches if template_key(identifier) not in previous)
+    baseline = sorted(unseen, key=lambda identifier: not full_matches[identifier])
     preference_ranking, evidence = [], {}
     summary = payload.get("preference_summary")
     if summary is not None:
@@ -180,8 +199,24 @@ def compose_recommendations(payload):
         recommendations.append(row)
 
     preference_count = sum(row["basis"] == PERSONALIZED for row in recommendations)
+    for row in recommendations:
+        previous[template_key(row["id"])] = row["id"]
+    labels = action_labels(payload.get("language"))
+
+    def option(offset, action):
+        if not recommendations:
+            return None
+        item = {"number": len(recommendations) + offset, "action": action}
+        if action in labels:
+            item["label"] = labels[action]
+        return item
+
     return {
         "recommendations": recommendations,
+        "shown_ids": list(previous.values()),
+        # The two choices follow the visible templates and do not count toward the ranking.
+        "recommend_again_option": option(1, "recommend_again"),
+        "original_option": option(2, "generate_original"),
         "best_recommendation": recommendations[0]["id"] if recommendations else None,
         "request_count": len(recommendations) - preference_count,
         "preference_count": preference_count,

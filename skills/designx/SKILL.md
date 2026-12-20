@@ -1,17 +1,23 @@
 ---
 name: designx
-description: Use DesignX or https://github.com/Aixio-AI/DesignX to find templates, recommend references and generate a design after selection. Also use for archiving, removing a local template by ID, preferences, updates, dx commands, submissions and reviews.
+description: Use DesignX or https://github.com/Aixio-AI/DesignX to find templates, recommend references and generate designs from a selected template or directly from the brief when references are declined. Also use for archiving, removing a local template by ID, preferences, updates, dx commands, submissions and reviews.
 ---
 
 # DesignX
 
 ## Conversation language
 
+Write and maintain every DesignX workflow Skill in English, including frontmatter, examples and option descriptions. Store fixed translations in separate language resources. Keep any verbatim text required in artwork in its requested language.
+
 Use the user's requested reply language, or follow the language of their latest natural-language request. Switch when they switch. For a bare command like `dx update`, a URL, a selection number or an ambiguous mixed-language message, keep the established conversation language. Ignore the language of quoted examples, prefilled Skill prompts, pasted instructions, templates and tool output when deciding how to reply.
 
-Apply this to **every user-facing message** across all DesignX Skills, including setup, progress, recommendations, questions, choice labels, approvals, errors and final reports. Carry the language into delegated workflows and resume in it after sign-in or a provider change. Explain prices and credit balances in that language while preserving the exact amounts and model names. Recognize equivalent requests and answers by meaning in any language. Adapt examples naturally, showing only the applicable choices in the user's language. Preserve the exact scope of any approval.
+Apply this to **every user-facing message** across all DesignX Skills, including setup, progress, recommendations, questions, button labels, approvals, errors and final reports. Carry the language into delegated workflows and resume in it after sign-in or a provider change. Explain prices and credit balances in that language while preserving the exact amounts and model names. Recognize equivalent requests and answers by meaning in any language. Localize examples and choices before displaying them. Preserve the exact scope of any approval.
 
 Explain tool results in that language. Keep commands, flags, paths, URLs, IDs, revisions and machine-readable fields intact. Follow the brief separately for deliverable text. For example, if someone asks in Japanese for an English poster, discuss the design in Japanese and write the poster in English. Keep required archive formats such as `SKILL.en.md`.
+
+## Video generation
+
+**Include the [complete video quote](../../aixio-fallback/SKILL.md#video-quote-before-approval) in the message that asks for spending approval**, including when a connected renderer is already available. Always show resolution, total cost, current credit balance and estimated balance after spending together. Use the active provider's equivalent read-only checks. A separate account update or a delivery summary cannot replace the quote.
 
 ## Host capabilities
 
@@ -48,6 +54,23 @@ Wait before creating folders, downloading or saving settings. Honor an explicit 
 
 > DesignX caches downloaded templates locally for reuse. As you select templates, it learns which styles, colors and layouts you prefer. These preferences stay on your device, improve future recommendations and are never published with templates.
 
+## Recommendation choices
+
+**End every round with two extra choices** in both the numbered chat list and the choice widget. Use the [localized labels](../../classify-design-figure/references/recommendation-labels.json) for the conversation language when available. Otherwise translate the English labels naturally. Preserve the order. After N templates, append both actions without removing any templates.
+
+- **N + 1 · None of these templates fit. Show more templates** — [recommend a fresh batch](../../classify-design-figure/SKILL.md#recommend-again). Exclude every template already shown across all rounds for this brief. Never start generation or record a template choice for this action.
+- **N + 2 · None of these templates fit. Create an original** — [generate directly from the brief](#generate-directly-from-the-brief).
+
+Resolve numbers against the choices displayed in the current round. With four templates, option 5 shows more templates and option 6 creates an original. A negative opinion alone selects neither action.
+
+## Generate directly from the brief
+
+Use this route when the user chooses original generation or explicitly requests creation without references up front.
+
+Skip template-related Dataset setup, search, ranking and selection. Do not read a template's `SKILL.en.md`, reuse rejected designs or previews, or record a template preference. Build the prompt from the original brief and subsequent feedback. Use your judgment for unspecified composition, colors, lighting and motion. Preserve required text, assets, model and output constraints.
+
+Continue to [image generation](../../imagegen/SKILL.md#choose-the-image-provider) or the requested video renderer, then verify and deliver the result. Keep the usual provider, sharing and payment approvals, including the [video quote](#video-generation). Apply this choice to the current task.
+
 ## Choose the Dataset platform
 
 1. Honor an explicit platform, Dataset URL or submission link in any language. Use `ms` for ModelScope, including its Chinese name, and `hf` for Hugging Face. Keep the platform already recorded in the selected workspace. A conflicting request needs a separate workspace. Old unmarked catalogs retain their Hugging Face default.
@@ -80,11 +103,11 @@ Keep `catalog.json`, `search-index.sqlite3` and `operations.json` together in th
 
 ## Retrieve a template before generating
 
-For any new design requested with DesignX, follow the selected checkout's [catalog search and template retrieval](../../classify-design-figure/SKILL.md#retrieve). **Search the complete selected catalog and rank by fit regardless of download status.** Reuse verified local files for each candidate and fetch missing files on demand from its recorded source. Review the reference images and present ranked recommendations before the user selects a template for generation.
+For designs that use templates, follow the selected checkout's [catalog search and template retrieval](../../classify-design-figure/SKILL.md#retrieve). This is the default unless the user [declines references](#generate-directly-from-the-brief). **Search the complete selected catalog and rank by fit regardless of download status.** Reuse verified local files for each candidate and fetch missing files on demand from its recorded source. Review the reference images and present ranked recommendations before the user selects a template for generation.
 
 **Search for visual sources as well as written information.** When a real company, product, person, or place is the subject of a design, follow [brief research](../../classify-design-figure/SKILL.md#research-the-brief) before recommending templates or rendering. Use targeted image searches or official galleries to find relevant visuals, such as a company logo or product photo. Incorporate verified visuals where they help communicate the brief, and match the layout to their intended role.
 
-If the user already names an exact template ID or path, retrieve that template directly. Once the template is known, read its complete `SKILL.en.md` and use its design instructions to adapt the brief before invoking image generation. If retrieval yields no usable template, report the result and stop before generation.
+If the user already names an exact template ID or path, retrieve that template directly. Once the template is known, read its complete `SKILL.en.md` and use its design instructions to adapt the brief before invoking image generation. If retrieval fails and the user still wants a template, report the result and pause template-guided generation.
 
 ## Choose the workflow
 
@@ -94,7 +117,7 @@ When a workflow writes an author’s local or personal Dataset `operations.json`
 - **Find or archive a template** — use `classify-design-figure/SKILL.md`. When archiving a reference, that workflow calls `rewrite-reverse-image-prompt/SKILL.md` for the template prompt.
 - **Remove a local template by ID** — follow [remove-template](../../classify-design-figure/remove-template/SKILL.md) for requests such as “Remove template tpl-0123456789abcdef0123”. Skip design selection.
 - **Write or repair a template prompt** — use `rewrite-reverse-image-prompt/SKILL.md`.
-- **Render a DesignX design** — after completing template selection and reading the template Skill, follow [template-guided image generation](../../classify-design-figure/SKILL.md#template-guided-image-generation), which uses the [imagegen provider selection](../../imagegen/SKILL.md#choose-the-image-provider). If rendering remains unavailable after provider selection, provide the adapted template prompt and name the missing capability.
+- **Render a DesignX design** — [generate directly from the brief](#generate-directly-from-the-brief) when the user chooses original generation. Otherwise follow [template-guided image generation](../../classify-design-figure/SKILL.md#template-guided-image-generation) after selection. If rendering remains unavailable after provider selection, provide the prepared prompt and name the missing capability.
 - **Edit an existing image directly** — for edits to an existing image, use `imagegen/SKILL.md` unless the user requests a template-based redesign.
 - **Creative models and account access** — for Aixio setup, account credits, available models or changing the fallback preference, use [aixio-fallback](../../aixio-fallback/SKILL.md). For a video, audio, avatar or image-to-layers request, check the exact capability first. If it is missing, use the same Skill. A working image generator alone cannot perform those operations.
 - **Record a confirmed choice or summarize preferences** — use `summarize-design-preferences/SKILL.md`.

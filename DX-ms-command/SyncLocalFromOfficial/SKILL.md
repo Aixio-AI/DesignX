@@ -1,6 +1,6 @@
 ---
 name: ms-sync-local-from-official
-description: ModelScope (魔搭). Handle template updates in any language (更新模板库, テンプレートを更新). Preview and sync official DesignX templates into a local workspace or the contributor's existing DesignX-dev Dataset, preserving author changes.
+description: ModelScope. Handle requests to update templates in any language. Preview and sync official DesignX templates into a local workspace or the contributor's existing DesignX-dev Dataset, preserving author changes.
 ---
 
 # SyncLocalFromOfficial

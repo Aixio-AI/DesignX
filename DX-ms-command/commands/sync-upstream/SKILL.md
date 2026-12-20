@@ -1,6 +1,6 @@
 ---
 name: ms-sync-upstream
-description: ModelScope (魔搭). Use for dx sync-upstream or a request to bring new official DesignX records from xiabin/DesignX master into a personal DesignX-dev Dataset.
+description: ModelScope. Use for dx sync-upstream or a request to bring new official DesignX records from xiabin/DesignX master into a personal DesignX-dev Dataset.
 ---
 
 # dx sync-upstream

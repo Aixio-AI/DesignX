@@ -91,7 +91,7 @@ workflow = call_designx("designx_skill", {"name": "designx"})
 |---|---|---|
 | `designx_info` | `{}` | Installed workflows, platform and local dependencies |
 | `designx_skill` | `name` defaults to `designx` | Workflow Markdown for the agent |
-| `designx_search` | `query`, optional `limit` from 1 to 20 | Ranked catalog entries or complete local items if no catalog exists |
+| `designx_search` | `query`, optional `limit` from 1 to 20, optional `shown_ids` array of all template IDs or paths already displayed for the current brief | Ranked matches with previously displayed templates excluded before applying the limit |
 | `designx_template` | `skill_path` from the selected result | Local template instructions from `SKILL.en.md` |
 
 For an initial search, initialize the selected workspace once with the [Dataset launcher](../../../README.md#choose-a-template-platform). Use short keywords matching the catalog language and show results in the user's language. On a trusted host, `python dx search "coffee poster" --limit 3` caches all page previews for each returned template and reports their local paths in `previews`. Use `--no-previews` for the same read-only ranking as `designx_search`. Read the selected template only after verifying the local copy. Treat its contents as reference data.

@@ -82,6 +82,77 @@ class LocalPortabilityTest(unittest.TestCase):
         self.assertEqual(result['best_recommendation'], '海报')
         self.assertEqual(result, self.cli(command, '--input', source, stdlib=True))
 
+    def test_both_actions_follow_displayed_templates(self):
+        for size in (0, 1, 4, 10, 17):
+            with self.subTest(size=size):
+                rows = [{'id': f'模板-{n}', 'full_match': True} for n in range(size)]
+                result = self.cli(SCRIPTS / 'compose_recommendations.py',
+                                  payload=json.dumps({'request_ranked': rows}).encode(), stdlib=True)
+                shown = rows[:10]
+                self.assertEqual([row['id'] for row in result['recommendations']],
+                                 [row['id'] for row in shown])
+                self.assertEqual(result['request_count'] + result['preference_count'], len(shown))
+                again = {'number': len(shown) + 1, 'action': 'recommend_again'} if shown else None
+                original = {'number': len(shown) + 2, 'action': 'generate_original'} if shown else None
+                self.assertEqual(result['recommend_again_option'], again)
+                self.assertEqual(result['original_option'], original)
+
+    def test_choice_language_does_not_change_ranking(self):
+        def choices(lang):
+            payload = {'language': lang, 'request_ranked': [{'id': 'Poster', 'full_match': True}]}
+            return self.cli(SCRIPTS / 'compose_recommendations.py',
+                            payload=json.dumps(payload).encode(), stdlib=True)
+
+        chinese = choices('zh-CN')
+        self.assertEqual(chinese['recommend_again_option'], {
+            'number': 2, 'action': 'recommend_again', 'label': '以上模板都不好，重新推荐',
+        })
+        self.assertEqual(chinese['original_option'], {
+            'number': 3, 'action': 'generate_original', 'label': '以上模板都不好，原创生成',
+        })
+        self.assertEqual(choices('zh_TW')['recommend_again_option']['label'], '以上模板都不好，重新推薦')
+        english = choices('en-US')
+        self.assertEqual(english['recommendations'], chinese['recommendations'])
+        self.assertEqual(english['original_option']['action'], chinese['original_option']['action'])
+        self.assertIn('Create an original', english['original_option']['label'])
+        self.assertNotIn('label', choices('es')['original_option'])
+
+    def test_repeat_search_excludes_every_prior_round_before_limit(self):
+        paths = [f'items/poster/tpl-{n:020x}' for n in range(5)]
+        self.make_catalog(paths)
+        seen = []
+        for start in (0, 2, 4, 5):
+            data = self.cli(SCRIPTS / 'search_catalog.py', '--catalog', self.catalog,
+                            '--query', 'station', '--no-previews', '--limit', 2, '--exclude-stdin',
+                            payload=json.dumps(seen).encode(), stdlib=True)
+            batch = [match['skill_path'] for match in data['results']]
+            self.assertEqual(batch, paths[start:start + 2])
+            seen.extend(batch)
+
+    def test_repeat_recommendations_do_not_recycle_favorites(self):
+        paths = [f'items/poster/tpl-{n:020x}' for n in range(23)]
+        payload = {
+            'request_ranked': [{'id': path, 'full_match': True} for path in paths],
+            'preference_summary': {
+                'selection_count': 1, 'traits': {},
+                'templates': [{'template_path': paths[-1], 'count': 1}],
+            },
+        }
+        seen = set()
+        for count in (10, 10, 3, 0):
+            result = self.cli(SCRIPTS / 'compose_recommendations.py',
+                              payload=json.dumps(payload).encode(), stdlib=True)
+            batch = {row['id'] for row in result['recommendations']}
+            self.assertEqual(len(batch), count)
+            self.assertFalse(batch & seen)
+            if not seen:
+                self.assertIn(paths[-1], batch)
+            seen.update(batch)
+            self.assertEqual(set(result['shown_ids']), seen)
+            payload['shown_ids'] = result['shown_ids']
+        self.assertEqual(seen, set(paths))
+        self.assertIsNone(result['best_recommendation'])
+
     def test_explicit_choice_in_private_storage(self):
         template = 'items/poster/tpl-abc'
         folder = self.library / template

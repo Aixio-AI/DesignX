@@ -42,6 +42,8 @@ CHECKOUT_FILES = (
 # SHA-256 of generated entries with normalized line endings. An exact match
 # distinguishes an installer-managed file from a user's custom instructions.
 PREVIOUS_USER_SKILL_HASHES = {
+    "00d78dd75a9d18090610c732ec39d45171e7178136e12bd575fc1997cdc0bbd7",
+    "b244e35336cf2eb0d3727ddb83edac69eb56043be09ca8b9894fffa1c0878ec1",
     "f9599dc180c0c39d4f9b73bc63efb452a719a20bfe6e56695c09229182f021e3",
     "0d146a7bb219659b36d35e989a559024e86991c4d3d70c31ca1f4511719bc298",
     "f9e4f4a89029ffa82ecf029b9bc7629a059b6ac7419118beae437d2c45f326d2",
@@ -58,9 +60,10 @@ LEGACY_UPDATE_SKILL_HASHES = {
 }
 
 
-CHAT_LANGUAGE = """Use the user's requested reply language or their current conversation language
-for every message, including setup, progress, options, approvals, errors and
-results. Recognize equivalent requests in any language. Keep the conversation
+CHAT_LANGUAGE = """Write DesignX Skill instructions and examples in English. Use the user's
+requested reply language or current conversation language for every message,
+including progress, questions, buttons, recommendations, prices, approvals,
+errors and results. Switch when the user switches languages. Keep the current
 language for bare commands, URLs and numbered choices. Preserve commands,
 paths and IDs. The language requested for a design applies to its content.
 
@@ -77,6 +80,12 @@ description: Use DesignX or https://github.com/Aixio-AI/DesignX for template sea
 # DesignX
 
 {CHAT_LANGUAGE}
+
+**Before paid video generation**, include the complete quote in the approval
+message itself, even after a separate account check. Show model, style, scene,
+count, duration, aspect ratio, resolution in pixels and quality tier, frame rate,
+audio, total cost, current credit balance and estimated balance after spending.
+Label unknown values explicitly. Follow the checkout's video quote instructions.
 
 For a DesignX request by name or URL, use the user's explicit checkout or current
 DesignX project, then the `checkout` path in `~/.designx/config.json`. If missing

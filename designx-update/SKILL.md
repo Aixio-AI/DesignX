@@ -1,6 +1,6 @@
 ---
 name: designx-update
-description: Handle requests in any language to check or update DesignX (dx update, 检查更新, DesignX の更新を確認). Compare GitHub Skills with the local checkout, preview the selected ModelScope (魔搭) or Hugging Face catalog and optionally sync an existing personal DesignX-dev after approval.
+description: Handle requests in any language to check or update DesignX (including dx update). Compare GitHub Skills with the local checkout, preview the selected ModelScope or Hugging Face catalog and optionally sync an existing personal DesignX-dev after approval.
 ---
 
 # DesignX updates
@@ -23,8 +23,8 @@ Follow the [platform selection rules](../skills/designx/SKILL.md#choose-the-data
 
 ## When to check
 
-- Route requests by meaning in any language. “Check for DesignX updates”, “检查 DesignX 更新”, “DesignX の更新を確認して” and `dx update` all start this workflow immediately.
-- For template-only requests such as “Update only the template library”, “只更新模板库” or “テンプレートライブラリだけ更新して”, follow the selected platform's SyncLocalFromOfficial Skill directly and skip GitHub.
+- Route requests by meaning in any language. “Check for DesignX updates” and `dx update` both start this workflow immediately.
+- For template-only requests such as “Update only the template library”, follow the selected platform's SyncLocalFromOfficial Skill directly and skip GitHub.
 - On ordinary use the main Skill runs `python designx-update/scripts/reminder.py poll` once. On the first use after 15 days, it claims the next interval across chats and automatically runs the previews below. Use the returned results directly. If `prompt` is false, continue the design task silently. Never ask a preliminary question or repeat a declined or unanswered prompt in that interval.
 - For a manual check of all sources run `python designx-update/scripts/reminder.py preview` at any time. For narrower requests use only the corresponding preview below, then run `python designx-update/scripts/reminder.py defer` to reset the interval. Report the result of a manual request even if current or offline. Use `status`, `pause` or `resume` to inspect, disable or restart the on-use timer on request. There is no idle background check.
 
@@ -39,11 +39,9 @@ Keep the full revision IDs and paths for approval. The combined check returns `g
 
 When updates are available, present **one question** in the user's language. Summarize changes and conflicts first, then offer only actionable choices. List local changes first. Give the user the option to skip or select individual targets. **Wait for a selection.** Require explicit approval naming the personal target or selecting a clearly labeled option for that remote write. A bare “yes” to a local update never authorizes a remote commit. On decline or no answer, continue the original task without applying changes.
 
-Examples for a preview with all three targets available. Use only the user's language, substitute the verified account and adapt the options to the preview.
+For a preview with all three targets available, translate the following example into the user's conversation language. Substitute the verified account and include only available options.
 
-- English — “Which updates should I apply? You can update the local Skills, refresh the local template index, or publish a sync commit to `<account>/DesignX-dev`. Choose any combination or skip this time.”
-- 日本語 — 「どの更新を適用しますか？ ローカルのスキルの更新、ローカルのテンプレート索引の更新、`<account>/DesignX-dev` への同期コミットの公開から選べます。複数選んでも、今回は見送ってもかまいません。」
-- 中文 — “这次要更新哪些内容？可以更新本机技能、刷新本机模板索引，或向 `<account>/DesignX-dev` 提交同步更改。可以多选，也可以跳过。”
+> Which updates should I apply? You can update the local Skills, refresh the local template index, or publish a sync commit to `<account>/DesignX-dev`. Choose any combination or skip this time.
 
 ## Apply and verify
 

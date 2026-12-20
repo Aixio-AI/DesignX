@@ -129,6 +129,14 @@ class LocalTools(unittest.TestCase):
                        expected=1)
         self.assertIn("error", bad)
 
+    def test_exclusions_on_cli_and_tool(self):
+        result = self.cli("search", "Shenzhen", "--directory", ".", "--exclude", self.item)
+        self.assertEqual(result["results"], [])
+        request = {"name": "designx_search", "arguments": {
+            "query": "Shenzhen", "shown_ids": [self.item.split("/")[-1]]}}
+        self.assertEqual(self.cli("tool", "--directory", ".", request=request), result)
+        self.assertEqual(self.tools.designx_search("Shenzhen")["results"][0]["skill_path"], self.item)
+
     def test_schemas_and_all_workflows(self):
         schemas = self.cli("tools")["tools"]
         self.assertEqual({s["name"] for s in schemas}, set(self.tools.methods))
@@ -143,6 +151,8 @@ class LocalTools(unittest.TestCase):
         for bad in [
             {"name": "shell"}, {"name": "designx_info", "arguments": {"directory": ".."}},
             {"name": "designx_search", "arguments": {"limit": True, "query": "poster"}},
+            {"name": "designx_search", "arguments": {"query": "poster", "shown_ids": "tpl-123"}},
+            {"name": "designx_search", "arguments": {"query": "poster", "shown_ids": [None]}},
             {"name": "designx_template", "arguments": {"skill_path": "../../.env"}},
             {"name": "designx_skill", "arguments": {"name": "../README.md"}},
         ]:
