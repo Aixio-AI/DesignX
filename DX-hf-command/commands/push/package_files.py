@@ -10,6 +10,7 @@ import zipfile
 from clone.clone_records import RECORDS, validate
 from iteration import read_object, require
 from portable_files import checked_child, is_portable_path, portable_path_key
+from preview_paths import preview_path, row_preview_names, validate_preview
 from pull.catalog_merge import read_snapshot
 from pull.log_merge import read_log
 from templates import asset_sha256, matches, TEMPLATE_ID
@@ -63,6 +64,13 @@ def browse_rows(directory):
     return rows
 
 
+def validate_identity(item, metadata, hashes):
+    digest = asset_sha256(hashes)
+    require(metadata.get('id') == item and metadata.get('sha256_schema', 'designx-assets-v1') == 'designx-assets-v1'
+            and metadata.get('sha256') == digest and item == 'tpl-' + digest[:20],
+            f'{item}: ordered reference images disagree with template identity.')
+
+
 def validate_bundle(bundle, row):
     item = row['id']
     prefix = row['source_path'] + '/'
@@ -85,7 +93,6 @@ def validate_bundle(bundle, row):
         skill_name = prefix + 'SKILL.en.md'
         require({metadata_name, skill_name} <= files, f'{item}: missing metadata.json or SKILL.en.md.')
         metadata = read_object(archive.read(metadata_name).decode('utf-8'))
-        require(metadata.get('id') == item, f'{item}: inconsistent template ID in metadata.')
         require(archive.read(skill_name).decode('utf-8').strip(), f'{item}: empty SKILL.en.md.')
         refs = metadata.get('reference_assets')
         require(isinstance(refs, list) and len(refs) == row['pages'] and all(is_portable_path(p) for p in refs)
@@ -129,21 +136,7 @@ def validate_bundle(bundle, row):
             for name in sorted(expected - {metadata_name, skill_name, *members}):
                 with archive.open(name) as source:
                     stream_hash(source)
-        digest = asset_sha256(hashes)
-        require(metadata.get('sha256_schema', 'designx-assets-v1') == 'designx-assets-v1'
-                and metadata.get('sha256') == digest and item == 'tpl-' + digest[:20],
-                f'{item}: ordered reference images disagree with template identity.')
-
-
-def validate_preview(path):
-    try:
-        from PIL import Image
-    except ImportError as error:
-        raise ValueError('Install Pillow to validate the DesignX WebP previews.') from error
-    with Image.open(path) as preview:
-        require(preview.format == 'WEBP' and preview.width <= 560 and preview.height <= 420,
-                f'{path.name}: expected a WebP preview within 560 × 420.')
-        preview.load()
+        validate_identity(item, metadata, hashes)
 
 
 def is_dataset_card(path):
@@ -201,7 +194,11 @@ def validate_package(directory, *, existing_rows=()):
                 f'{item}: browse source_path differs from the catalog path.')
         require(tuple(row[key] for key in FACETS) == facets and row['title'] == row['subject'],
                 f'{item}: browse labels differ from the catalog.')
-        require(row['download'] == f'bundles/{item}.zip' and row['preview'] == f'previews/{item}.webp',
+        previous = existing.get(item)
+        unchanged = previous == row
+        legacy = f'previews/{item}.webp'
+        require(row['download'] == f'bundles/{item}.zip' and
+                (row['preview'] == preview_path(item, 1) or (unchanged and row['preview'] == legacy)),
                 f'{item}: incorrect download or preview path.')
         require(type(row['bytes']) is int and row['bytes'] > 0 and type(row['pages']) is int and row['pages'] > 0
                 and matches(row['sha256'], '[0-9a-f]{64}'), f'{item}: invalid size, page count or ZIP digest.')
@@ -214,18 +211,20 @@ def validate_package(directory, *, existing_rows=()):
         if item in latest:
             require(latest[item]['op'] == 'add' and latest[item].get('path') == path,
                     f'{item}: browse entry differs from the latest operation.')
-        unchanged = existing.get(item) == row
-        bundle = staged_file(directory, row['download'], optional=unchanged)
-        preview = staged_file(directory, row['preview'], optional=unchanged)
+        # A preview-only migration keeps the previous ZIP and its verified digest.
+        migrated = previous == {**row, 'preview': legacy}
+        bundle = staged_file(directory, row['download'], optional=unchanged or migrated)
         if bundle is not None:
             try:
                 validate_bundle(bundle, row)
             except zipfile.BadZipFile as error:
                 raise ValueError(f'{item}: invalid ZIP or member CRC.') from error
             names.append(row['download'])
-        if preview is not None:
-            validate_preview(preview)
-            names.append(row['preview'])
+        for name in row_preview_names(row):
+            preview = staged_file(directory, name, optional=unchanged)
+            if preview is not None:
+                validate_preview(preview)
+                names.append(name)
     card = staged_file(directory, 'README.md', optional=True)
     if card is not None and is_dataset_card(card):
         names.append('README.md')

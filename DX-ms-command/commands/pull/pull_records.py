@@ -145,6 +145,11 @@ def install(directory, output, origin, *, record_sync=True):
     (output / '.designx').mkdir()
     for name in names[3:]:
         (output / name).write_bytes(encoded(origin))
+    return install_records(directory, output, names)
+
+
+def install_records(directory, output, names=RECORDS):
+    """Install staged records under locked_workspace, preserving sync markers for local edits."""
     changed = [name for name in names if not (directory / name).exists()
                or not filecmp.cmp(directory / name, output / name, shallow=False)]
     if not changed:

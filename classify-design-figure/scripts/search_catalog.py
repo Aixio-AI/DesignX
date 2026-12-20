@@ -316,6 +316,7 @@ def iter_matches(args, catalog, get_metadata):
                                         matched[facet] = overlap
                                 if query and score <= 0:
                                     continue
+                                pages = metadata.get("image_geometry") or metadata.get("reference_assets")
                                 yield {
                                     "type": type_name,
                                     "scenario": scenario,
@@ -327,6 +328,7 @@ def iter_matches(args, catalog, get_metadata):
                                     "visual_styles": visual_styles,
                                     "color_palettes": color_palettes,
                                     "skill_path": skill_path,
+                                    "pages": len(pages) if isinstance(pages, list) and pages else None,
                                     "aspect_ratios": metadata.get("aspect_ratios", []),
                                     "score": score,
                                     "matched": matched,
@@ -339,6 +341,7 @@ def main():
     source.add_argument("--catalog", help="Search this catalog and its matching index")
     source.add_argument("--library", help="Search complete local templates under this library's items directory")
     parser.add_argument("--local-only", action="store_true", help="With --catalog, include only complete local templates")
+    parser.add_argument("--no-previews", action="store_true", help="Rank matches without caching page previews")
     parser.add_argument("--query", default="")
     parser.add_argument("--type")
     parser.add_argument("--scenario")
@@ -353,7 +356,8 @@ def main():
 
     index = None
     if args.library:
-        catalog, documents = local_template_catalog(Path(args.library).expanduser().resolve())
+        library = Path(args.library).expanduser().resolve()
+        catalog, documents = local_template_catalog(library)
         get_metadata = documents.get
     else:
         catalog_path = Path(args.catalog).expanduser().resolve()
@@ -375,6 +379,9 @@ def main():
     finally:
         if index is not None:
             index.close()
+    if results and not args.no_previews:
+        from search_previews import attach_previews
+        attach_previews(library, catalog["_meta"], results, local_only=bool(args.library or args.local_only))
     print(json.dumps({"results": results}, ensure_ascii=False, indent=2))
 
 

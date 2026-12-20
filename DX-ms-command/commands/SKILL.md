@@ -1,6 +1,6 @@
 ---
 name: ms-commands
-description: ModelScope (魔搭). Run DesignX template library commands in the agent conversation. Use for dx init, fork, sync-local, sync-upstream, clone, fetch, pull, add, remove, status, diff, commit, log, push, submit, review, merge, revert, release, and search.
+description: ModelScope (魔搭). Run DesignX template library commands in the agent conversation. Use for dx init, fork, sync-local, sync-upstream, clone, fetch, pull, push, submit, review, merge, revert, release, and search.
 ---
 
 # DesignX Template Library Commands
@@ -21,13 +21,14 @@ For `dx update` or a request to check or update DesignX in any language, use [de
 
 For `dx clone`, use the [clone Skill](clone/SKILL.md) to reuse valid local records and complete missing setup files, including the local author log. For `dx fork`, use the [fork Skill](fork/SKILL.md) to seed the user's public ModelScope Dataset with the official catalog and index and an empty personal operation log. Use [dx pull](pull/SKILL.md) to merge the personal Dataset's three records into the local workspace.
 
-Read the requested command in the [command reference](references/dx-commands.md). It covers [setup and sync](references/dx-commands.md#initialize-and-sync), [local edits and publication](references/dx-commands.md#edit-inspect-and-publish-an-author-library), [official contributions and releases](references/dx-commands.md#contribute-and-maintain-the-official-library), and [template search](references/dx-commands.md#find-templates).
+Read the requested command in the [command reference](references/dx-commands.md). It covers [setup and sync](references/dx-commands.md#initialize-and-sync), [publishing an author library](references/dx-commands.md#publish-an-author-library), [official contributions and releases](references/dx-commands.md#contribute-and-maintain-the-official-library), and [template search](references/dx-commands.md#find-templates).
 
-For author commands in chat, use the Skill for the requested action:
+For local changes, follow the [archive workflow](../../classify-design-figure/SKILL.md#archive-and-maintain) to save a new template. When the user asks to remove a template by its full ID, use the [template removal Skill](../../classify-design-figure/remove-template/SKILL.md). Both workflows leave the remote Dataset unchanged.
 
-- `dx add` is a chat shortcut for archiving a template with [classify-design-figure](../../classify-design-figure/SKILL.md#archive-and-maintain) in the author's local workspace.
+Authors can publish their work or submit it for review.
+
 - `dx push` packages new and revised templates and publishes their ZIPs, previews, browse indexes, and library records to a personal Dataset. Start with the requested workspace. When its three author records are valid, publish that workspace directly, including creation of a missing personal Dataset. [Push Skill](push/SKILL.md)
-- `dx submit` publishes all eligible new author templates together to the personal Dataset and links their pinned revision in one official DesignX issue for review. [Submit Skill](submit/SKILL.md)
+- `dx submit` links the pinned personal Dataset root and lists all eligible new template IDs in one official DesignX issue for review. [Submit Skill](submit/SKILL.md)
 
 For `dx merge`, its alias `dx review`, or a maintainer request such as `审核一下 <Issue URL>`, follow the [merge Skill](merge/SKILL.md) in chat for the specified issue or the submission already under review. The maintainer’s confirmation of the checklist choices authorizes recording the choices, validating the accepted templates, and publishing the templates that pass to `master` in `xiabin/DesignX` in the same workflow. Use the [Dataset release Skill](../designx-dataset-release/SKILL.md) for shared catalog, synchronization, and publishing procedures when the command calls for them.
 

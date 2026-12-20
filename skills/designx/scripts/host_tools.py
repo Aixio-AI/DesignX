@@ -75,6 +75,10 @@ class DesignXTools:
 
     def designx_search(self, query: str, limit: int = 10) -> dict:
         """Rank local catalog matches by short keywords, e.g. coffee poster. Return 1 to 20 candidates."""
+        return self.search(query, limit, previews=False)
+
+    def search(self, query, limit, *, previews):
+        """Only the standalone CLI may retrieve or create preview files."""
         if not isinstance(query, str) or not query.strip() or len(query) > 1024 or "\0" in query:
             raise ValueError("Supply a query of 1 to 1024 characters.")
         if type(limit) is not int or not 1 <= limit <= 20:
@@ -90,7 +94,9 @@ class DesignXTools:
             raise ValueError("No local catalog or items. Select a workspace or initialize one with dx clone.")
         script = ROOT / "classify-design-figure/scripts/search_catalog.py"
         cmd = [sys.executable, "-B", "-X", "utf8", str(script), *source, "--query=" + query, "--limit", str(limit)]
-        run = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=90)
+        if not previews:
+            cmd.append("--no-previews")
+        run = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=300 if previews else 90)
         if run.returncode:
             raise ValueError("Catalog search failed. Check the local catalog, matching index and dependencies.")
         return {"scope": source[0][2:], **json.loads(run.stdout)}
@@ -166,7 +172,7 @@ def main(argv):
     commands = parser.add_subparsers(dest="command", required=True)
     for name, help_text in (("doctor", "Check local capabilities"), ("tools", "Print JSON tool schemas"),
                             ("tool", "Read one UTF-8 JSON request from stdin"), ("mcp", "Run the stdio MCP server"),
-                            ("search", "Search a local catalog")):
+                            ("search", "Rank local catalog matches and cache their page previews")):
         sub = commands.add_parser(name, help=help_text)
         sub.add_argument("--directory", type=Path, default=ROOT, help="Fixed local template workspace")
         if name == "doctor":
@@ -179,6 +185,7 @@ def main(argv):
         if name == "search":
             sub.add_argument("query")
             sub.add_argument("--limit", type=int, default=10)
+            sub.add_argument("--no-previews", action="store_true", help="Only rank matches, without downloads or writes")
     args = parser.parse_args(argv)
     try:
         tools = DesignXTools(args.directory)
@@ -192,7 +199,7 @@ def main(argv):
                 raise ValueError("JSON request exceeds 64 KiB.")
             result = tools.call(json.loads(raw.decode("utf-8-sig")))
         elif args.command == "search":
-            result = tools.designx_search(args.query, args.limit)
+            result = tools.search(args.query, args.limit, previews=not args.no_previews)
         else:
             result = tools.diagnostics(requested=args.platform, detect=args.detect, refresh=args.refresh)
         print(json.dumps(result, ensure_ascii=False))

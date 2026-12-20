@@ -19,7 +19,7 @@ Save the chosen mode in `.designx/access.json` in the author's workspace, for ex
 
 The access mode applies to inherited templates. In either mode, newly added author templates live in the author's working `items/` directory.
 
-For each template, use its recorded ModelScope repository, SHA and asset path. Use the pinned catalog source for inherited entries without an override. A logical `items/<type>/<template_id>/` directory is inside the ZIP. On ModelScope the corresponding files are `bundles/<template_id>.zip` and `previews/<template_id>.webp`, relative to the selected Dataset folder. Follow the verified `download` and `preview` entries from that source's `browse/templates.json`. Check ZIP size, SHA-256 and member paths before extraction. Reuse previously verified files at the same revision. Keep sources, credentials and cache paths specific to ModelScope throughout the request.
+For each template, use its recorded ModelScope repository, SHA and asset path. Use the pinned catalog source for inherited entries without an override. A logical `items/<type>/<template_id>/` directory is inside the ZIP. The bundle path is `bundles/<template_id>.zip`, relative to the selected Dataset folder. For each search candidate selected for review, use the [browse row](file-formats.md#all-three-browse-indexes) from the pinned source folder. Use `pages` as the image count and fetch missing previews in order, starting at `previews/<template_id>/001.webp`. Treat a legacy `previews/<template_id>.webp` as page 1 only. Check ZIP size, SHA-256 and member paths before extraction. Reuse previously verified files at the same revision. Keep sources, credentials and cache paths specific to ModelScope throughout the request.
 
 Run the [single-file helper](../scripts/fetch_file.py) from the DesignX root. Substitute the approved source, full ModelScope commit SHA, exact repository-relative path and required output location. For an official bundle, use the `sha256` from its browse row as `bundle_sha256`.
 
@@ -61,7 +61,7 @@ Existing release workflows can also store a tag and `.designx/latest.json` point
 
 ## Issue submissions
 
-When asked to submit, follow the [submission workflow](../../commands/submit/SKILL.md) to post the pinned author Dataset or subfolder link to [DesignX Issues](https://www.modelscope.cn/datasets/xiabin/DesignX/feedback). The reviewer follows that link to the author's operation document, pins the reviewed revision, and presents changes for selection. The maintainer publishes verified, approved content to the official Dataset and records the applied updates in the private review store. [Template proposal review](template-proposals.md)
+When asked to submit, follow the [submission workflow](../../commands/submit/SKILL.md) to post the pinned personal Dataset root URL and eligible template IDs to [DesignX Issues](https://www.modelscope.cn/datasets/xiabin/DesignX/feedback). The reviewer follows that link to the author's operation document, verifies the listed IDs at that revision, and presents only those changes for selection. The maintainer publishes verified, approved content to the official Dataset and records the applied updates in the private review store. [Template proposal review](template-proposals.md)
 
 ## Reading and Syncing Releases
 

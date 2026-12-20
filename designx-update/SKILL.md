@@ -5,6 +5,8 @@ description: Handle requests in any language to check or update DesignX (dx upda
 
 # DesignX updates
 
+The [DesignX Skill](../skills/designx/SKILL.md#update-checks) routes update requests to this workflow in the checkout.
+
 Use the user's [conversation language](../skills/designx/SKILL.md#conversation-language) for every reply, including automatic reminders, choice labels, conflicts and results. Honor an explicit reply language. A bare `dx update` keeps the conversation's language.
 
 ## Select the installation
@@ -48,6 +50,6 @@ Examples for a preview with all three targets available. Use only the user's lan
 Use only the approved commands with the exact reviewed paths and full SHAs. A changed revision, local edit affecting the plan, changed account or different destination requires a fresh preview and approval. Recheck the local dry run if the workspace changed. Skip destinations with no changes. Run approved Dataset work with the reviewed version of the tools before updating the Git checkout.
 
 - **Templates** — pass the approved destinations, workspace and original preview to the selected platform's SyncLocalFromOfficial Skill. Follow its execution and verification instructions. Reuse the same approval for that exact plan.
-- **Local Skills** — `python designx-update/scripts/github_update.py apply --expected-local LOCAL_SHA --expected-upstream GITHUB_SHA`. Verify `git rev-parse HEAD` against the reviewed SHA. The personal entries load workflows from this checkout. If their generated contents also changed, include the existing managed paths in the preview. Only with that approval, run `python skills/designx/scripts/install.py --refresh-entries` for the registered installation. This checks the default and saved client directories, skips missing entries and protects customized instructions.
+- **Local Skills** — `python designx-update/scripts/github_update.py apply --expected-local LOCAL_SHA --expected-upstream GITHUB_SHA`. Verify `git rev-parse HEAD` against the reviewed SHA. The personal DesignX entry loads workflows from this checkout. If the installer changes its generated entry or retires an old managed entry, include the affected paths in the preview. Only with that approval, run `python skills/designx/scripts/install.py --refresh-entries` for the registered installation. This checks the default and saved client directories, skips missing DesignX entries, and removes recognized copies of the old update entry. It preserves customized instructions.
 
 Report each successful, skipped or blocked destination separately with the resulting revision. If a write failed after a possible commit, verify the target before retrying. Resume the original task.

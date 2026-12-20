@@ -8,12 +8,13 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from iteration import read_object, require
 from portable_files import is_portable_path, portable_path_key
+from preview_paths import preview_path, save_preview
 from pull.catalog_merge import read_snapshot
 from pull.log_merge import read_log
 from pull.pull_records import local_copy
 from templates import TEMPLATE_ID
 
-from .package_files import BROWSE, COLUMNS, FACETS, staged_file, stream_hash
+from .package_files import BROWSE, COLUMNS, FACETS, staged_file, stream_hash, validate_identity
 
 
 def orientations(geometry):
@@ -21,36 +22,44 @@ def orientations(geometry):
     return next(iter(values)) if len(values) == 1 else 'mixed'
 
 
-def save_preview(image_path, preview):
-    try:
-        from PIL import Image, ImageOps
-    except ImportError as error:
-        raise ValueError('Install Pillow to generate DesignX WebP previews.') from error
-
-    with Image.open(image_path) as image:
-        display = ImageOps.exif_transpose(image)
-        mode = 'RGBA' if 'A' in display.getbands() or 'transparency' in display.info else 'RGB'
-        display = display.convert(mode)
-        display.thumbnail((560, 420), Image.Resampling.LANCZOS)
-        display.save(preview, format='WEBP', quality=85)
-
-
-def template_row(workspace, target, item, route, path, document):
+def template_row(workspace, target, item, route, path, document, *, legacy=None):
     require(re.fullmatch(r'items/[a-z0-9]+(?:-[a-z0-9]+)*/' + TEMPLATE_ID, path),
             f'Invalid template archive path: {path}')
     metadata_name = f'{path}/metadata.json'
     metadata_file = staged_file(workspace, metadata_name, optional=True)
+    if metadata_file is None and legacy is not None:
+        return legacy
     require(metadata_file is not None, f'{item}: archive required for publication at {path}.')
     metadata = read_object(metadata_file.read_text(encoding='utf-8'))
     refs = metadata.get('reference_assets')
     require(isinstance(refs, list) and refs and all(is_portable_path(name) for name in refs)
             and len(set(map(portable_path_key, refs))) == len(refs), f'{item}: invalid reference_assets in metadata.json.')
     assets = [f'{path}/assets/{name}' for name in refs]
+    sources = [staged_file(workspace, name, optional=legacy is not None) for name in assets]
+    if legacy is not None:
+        # A partial cache must not replace the published row or its original ZIP.
+        if None in sources:
+            return legacy
+        require(len(refs) == legacy['pages'], f'{item}: inconsistent page count for preview migration.')
+        hashes = []
+        for source in sources:
+            with source.open('rb') as stream:
+                hashes.append(stream_hash(stream))
+        validate_identity(item, metadata, hashes)
+
+    preview_name = preview_path(item, 1)
+    (target / preview_name).parent.mkdir()
+    geometry = []
+    for page, source in enumerate(sources, 1):
+        orientation = save_preview(source, target / preview_path(item, page))
+        geometry.append({'orientation': orientation})
+    if legacy is not None:
+        return {**legacy, 'preview': preview_name}
+
     members = [f'{path}/SKILL.en.md', metadata_name, *assets]
     if metadata.get('rendering_method') == 'python':
         members.extend([f'{path}/scripts/reference_plot.py', f'{path}/references/example_data.json'])
     bundle_name = f'bundles/{item}.zip'
-    preview_name = f'previews/{item}.webp'
     bundle = target / bundle_name
     with ZipFile(bundle, 'w') as archive:
         for name in members:
@@ -61,21 +70,9 @@ def template_row(workspace, target, item, route, path, document):
                 shutil.copyfileobj(source, out)
     with bundle.open('rb') as source:
         digest = stream_hash(source)
-    first = staged_file(workspace, assets[0])
-    save_preview(first, target / preview_name)
-    geometry = metadata.get('image_geometry')
-    if not geometry:
-        from PIL import Image, ImageOps
-
-        geometry = []
-        for asset in assets:
-            with Image.open(staged_file(workspace, asset)) as original:
-                width, height = ImageOps.exif_transpose(original).size
-            orientation = 'square' if width == height else 'landscape' if width > height else 'portrait'
-            geometry.append({'orientation': orientation})
     return {
         'id': item, 'title': route[4], **dict(zip(FACETS, route)),
-        'orientation': orientations(geometry),
+        'orientation': orientations(metadata.get('image_geometry') or geometry),
         'keywords': list(dict.fromkeys(document.get('content_keywords', metadata.get('content_keywords', [])))),
         'preview': preview_name, 'download': bundle_name, 'bytes': bundle.stat().st_size, 'pages': len(refs),
         'sha256': digest, 'source_path': path,
@@ -131,6 +128,8 @@ def stage_workspace(workspace, target, existing_rows):
                     and list(dict.fromkeys(keywords)) == previous['keywords']
                     and (not geometry or (previous['pages'] == len(geometry)
                                           and previous['orientation'] == orientations(geometry)))):
+                if previous['preview'] == f'previews/{item}.webp':
+                    previous = template_row(workspace, target, item, route, path, document, legacy=previous)
                 rows.append(previous)
                 continue
         rows.append(template_row(workspace, target, item, route, path, document))

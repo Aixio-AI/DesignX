@@ -40,31 +40,7 @@ Resolve the recorded or supplied source to a new commit. Cache the catalog and s
 
 Run `python dx --platform ms pull` to merge the personal Dataset’s `catalog.json`, `operations.json`, and `search-index.sqlite3` into the local workspace. It matches identified events by `event_id` and adopts the remote record for shared events. Unpublished events retain their local operation times. It compares operation histories against their shared baseline and verifies catalog and index consistency before installing the result. The default source is the configured personal Dataset or the signed-in user’s `DesignX-dev`. [Pull instructions and options](../pull/SKILL.md)
 
-## Edit, inspect, and publish an author library
-
-### `dx add <template>`
-
-Route this chat command to [classify-design-figure](../../../classify-design-figure/SKILL.md#archive-and-maintain). Its archive workflow maintains the author's local catalog and active search index and records new additions in a tracked workspace's `operations.json`. These local changes are available for `dx commit`.
-
-### `dx remove <template-id>`
-
-Resolve the exact template in the current author catalog. Remove its catalog and search entries and append a `delete` operation with its previous path. Preserve the source revision or archived bundle for recovery. Validate the revised records together. [Operation logging](../../designx-dataset-release/references/protocol.md#record-format)
-
-### `dx status`
-
-Report the workspace and author remote, the pinned baseline, and the state of changes since that baseline. Show edits awaiting a local commit, a verified local commit awaiting publication, and unresolved conflicts. Compute status from saved records and content digests.
-
-### `dx diff`
-
-Compare the requested workspaces or revisions. With one explicit revision, compare it with the current workspace. With neither side specified, compare the workspace with its baseline. Report added, removed, or changed template IDs and show classification, prompt, and asset changes when their evidence is available. Use [the inventory diff helper](../../designx-dataset-release/references/iteration.md#optional-formal-release-checks) for releases that supply inventories.
-
-### `dx commit`
-
-Freeze the selected changes into one verified local release. Record its expected remote parent, included operations, and hashes for the catalog, index, previews, and bundles that will ship. Use a local Git commit in a dedicated Dataset Git checkout. In other workspaces, keep the validated release in local staging with its expected parent and manifest. [Git staging workflow](../../designx-dataset-release/references/modelscope-git.md#stage-commit-and-push)
-
-### `dx log`
-
-For an author workspace or personal revision, show its `operations.json` in batch order. For official update history, use the authorized private review store and its applied-update records. Report the round, operation time, action, and template ID. Include `event_id` and `published_at` when present. Include the recorded source and applied commit where available. The log base identifies the start of its history.
+## Publish an author library
 
 ### `dx push`
 
@@ -74,7 +50,7 @@ Publish the current valid workspace’s template ZIPs, WebP previews, browse ind
 
 ### `dx submit`
 
-Publish all eligible new author templates in one batch, including their ZIPs, previews, browse indexes, and review records. Keep inherited history and unrelated operations out of the review package. Link the verified revision in one official DesignX issue. [Submit Skill](../submit/SKILL.md)
+Link the verified personal Dataset root revision and list all eligible new template IDs in one official DesignX issue. Review only those IDs. Reuse the root files without creating a submission folder. [Submit Skill](../submit/SKILL.md)
 
 ### `dx merge`
 
@@ -94,6 +70,6 @@ Verify the selected official revision, including the catalog, indexes and assets
 
 ### `dx search`
 
-For a quick read-only local ranking use `python dx search "QUERY" --directory "WORKSPACE" --limit 10` or call `designx_search` through the [client tools](../../../skills/designx/references/clients.md). For a complete retrieval request, follow the workflow below.
+Run `python dx search "QUERY" --directory "WORKSPACE" --limit 10` to rank the full catalog and cache previews for every page of each result. Reuse verified local files and fetch missing previews from the recorded source. For ranking alone, add `--no-previews` or call the read-only `designx_search` through the [client tools](../../../skills/designx/references/clients.md).
 
-Use the [full catalog search in classify-design-figure](../../../classify-design-figure/SKILL.md#retrieve). Return matching template IDs and classifications regardless of download status. When previews or template files are needed, reuse verified local copies and retrieve missing files from their recorded source.
+Follow the [retrieval workflow](../../../classify-design-figure/SKILL.md#retrieve) to present matching IDs, classifications and previews in reference order. Report any unavailable pages without dropping the template from the ranking.

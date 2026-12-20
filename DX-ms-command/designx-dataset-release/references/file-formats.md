@@ -12,7 +12,8 @@ README.md
 catalog.json
 search-index.sqlite3
 bundles/<template_id>.zip
-previews/<template_id>.webp
+previews/<template_id>/001.webp
+previews/<template_id>/002.webp  # if the template has a second image
 browse/templates.json
 browse/templates.json.gz
 browse/templates.parquet
@@ -153,15 +154,17 @@ A bundle contains a template's `items/<type-slug>/<template_id>/SKILL.en.md`, `m
 
 For new templates, metadata is a JSON object with `schema_version: "1.2"`, `id`, `sha256`, `sha256_schema: "designx-assets-v1"`, and `reference_assets`. `reference_assets` is an ordered array of paths relative to `assets/`. Its companion `image_geometry` array follows that order. Each entry includes `asset`, positive integer `width` and `height`, reduced width-to-height ratio `aspect_ratio` as a string, and `orientation` as `portrait`, `landscape`, or `square`. Keep classification, search fields, and source provenance. The metadata digest hashes compact, key-sorted JSON of the ordered per-image SHA-256 array with its schema marker. The ZIP digest hashes the published ZIP bytes. [Template metadata and geometry](../../../classify-design-figure/references/archive-schema.md#per-skill-metadatajson)
 
-Write one WebP preview from the first reference image, fitting within 560 × 420 pixels at the original aspect ratio. Verify the preview format and dimensions and the archive's integrity, layout, original images, size, and digest.
+Write one WebP per image in `reference_assets` order under `previews/<template_id>/`, including for single-image templates. Number the files from 1 with at least three digits (`001.webp`, `002.webp`, …). Fit each image within 560 × 420 pixels at its original aspect ratio. Verify every preview's format, dimensions and order, then check the archive's integrity, layout, original images, size and digest.
 
 ### All three browse indexes
 
 `browse/templates.json` is a JSON array sorted by `type`, `title`, and `id`. `browse/templates.json.gz` is the gzip-compressed byte-for-byte form of that JSON. `browse/templates.parquet` stores the same rows in the same field order, with required (non-nullable) columns and Zstandard compression.
 
-The columns in order are `id`, `title`, `type`, `scenario`, `purpose`, `domain`, `subject`, `style`, `palette`, `orientation`, `keywords`, `preview`, `download`, `bytes`, `pages`, `sha256`, `source_path`. `keywords` is a list of deduplicated strings from `content_keywords`. `bytes` and `pages` are respectively Parquet `int64` and `int32`. All other columns are strings. Use the Subject as `title`, the catalog labels as facets, and `portrait`, `landscape`, `square`, or `mixed` as the template orientation. `mixed` indicates different page orientations. `preview` and `download` point to the WebP and ZIP in the Dataset. `bytes` and `sha256` describe that ZIP, `pages` gives the reference image count, and `source_path` is the logical directory in the ZIP.
+The columns in order are `id`, `title`, `type`, `scenario`, `purpose`, `domain`, `subject`, `style`, `palette`, `orientation`, `keywords`, `preview`, `download`, `bytes`, `pages`, `sha256`, `source_path`. `keywords` is a list of deduplicated strings from `content_keywords`. `bytes` and `pages` are respectively Parquet `int64` and `int32`. All other columns are strings. Use the Subject as `title`, the catalog labels as facets, and `portrait`, `landscape`, `square`, or `mixed` as the template orientation. `mixed` indicates different page orientations. `preview` points to `previews/<template_id>/001.webp` and `download` points to `bundles/<template_id>.zip`. `bytes` and `sha256` describe that ZIP, `pages` gives the reference image count, and `source_path` is the logical directory in the ZIP.
 
-The official browse rows cover the full hosted library. Author browse rows cover the templates hosted in that author's Dataset or submitted subfolder. Verify that each new operation, catalog entry, SQLite row, browse row, ZIP, and preview identifies the same template.
+Use one row per template. Read numbered previews from 1 through `pages` in the same folder. An unchanged legacy row may still point to `previews/<template_id>.webp`. This file shows only the first image.
+
+The official browse rows cover the full hosted library. Author browse rows cover all templates hosted at the personal Dataset root, including entries outside the current review. Verify that each new operation, catalog entry, SQLite row, browse row, ZIP, and set of previews identifies the same template.
 
 ### `README.md` and `.gitattributes`
 

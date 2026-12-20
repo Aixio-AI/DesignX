@@ -1,19 +1,20 @@
 # Hugging Face Dataset Upload Format
 
-The author package uses the public DesignX asset and index layout and includes its own `operations.json`. Preserve the existing personal log when uploading to an author Dataset. A submission subfolder can hold the complete batch of eligible new author templates for review. All paths below are relative to the author Dataset root or the submitted subfolder. [Public DesignX Dataset](https://huggingface.co/datasets/xiabs/DesignX)
+The author package uses the public DesignX asset and index layout and includes its own `operations.json`. Preserve the existing personal log when uploading to an author Dataset. For `dx submit`, all paths are relative to the personal Dataset root. The opening post links the pinned root and lists the template IDs to review. [Public DesignX Dataset](https://huggingface.co/datasets/xiabs/DesignX)
 
 ```text
 catalog.json
 search-index.sqlite3
 operations.json
 bundles/<template_id>.zip
-previews/<template_id>.webp
+previews/<template_id>/001.webp
+previews/<template_id>/002.webp  # if the template has a second image
 browse/templates.json
 browse/templates.json.gz
 browse/templates.parquet
 ```
 
-**Template bundle and preview.** Create one ZIP for each added template. Use this ZIP layout for the original archived image files and the complete English template instructions.
+**Template bundle and previews.** Create one ZIP for each added template. Use this ZIP layout for the original archived image files and the complete English template instructions.
 
 ```text
 items/<type-slug>/<template_id>/
@@ -23,9 +24,9 @@ items/<type-slug>/<template_id>/
   assets/<additional-reference-image>
 ```
 
-- Use the same `tpl-<20 lowercase hex digits>` ID in the catalog, records, ZIP filename, preview filename, and ZIP member paths. Use a lowercase, hyphenated type slug. Keep the full `items/...` prefix inside the ZIP and publish the template files through their bundles.
+- Use the same `tpl-<20 lowercase hex digits>` ID in the catalog, records, ZIP filename, preview folder, and ZIP member paths. Use a lowercase, hyphenated type slug. Keep the full `items/...` prefix inside the ZIP and publish the template files through their bundles.
 - In `metadata.json`, use the archive schema version `"1.2"` for new templates. Keep the `id`, full ordered-asset `sha256`, and `sha256_schema: "designx-assets-v1"`. Store `reference_assets` as ordered filenames relative to `assets/` and include additional images only when the template has them. In the same order, record `image_geometry` entries with `asset`, `width`, `height`, `aspect_ratio`, and `orientation`. Retain the template's classification, search terms, layout, and available provenance. Preserve the original image bytes.
-- Create one WebP preview from the first reference image. Fit it within 560 × 420 pixels while preserving the aspect ratio, as in the public release. Keep the preview outside the ZIP.
+- Create one WebP for each image in `reference_assets` order. Store the previews outside the ZIP under `previews/<template_id>/`. Number files from 1 with at least three digits (`001.webp`, `002.webp`, …). A single image gets its own folder with `001.webp`. Fit each preview within 560 × 420 pixels while preserving the aspect ratio.
 
 **Catalog and SQLite search index.** Write `catalog.json` as UTF-8 using DesignX schema `5.0`. Preserve the seven-level array tree in this order: Type → Scenario → Purpose → Domain → Subject → Visual Style → Color Palette. Each leaf contains relative template folder paths such as `items/poster/tpl-0123456789abcdef0123`. Write a matching SQLite index using the following tables.
 
@@ -36,10 +37,10 @@ CREATE TABLE templates (path TEXT PRIMARY KEY, document TEXT NOT NULL) WITHOUT R
 
 In `header`, set the value for key `schema_version` to `designx-search-index-v1` and the value for key `catalog_sha256` to the SHA-256 of the exact uploaded `catalog.json` bytes. Store one row per catalog path in `templates`. Its `document` is a JSON object containing the search fields `visual_styles`, `color_palettes`, `subject_path`, `content_keywords`, `content`, `structure`, `style`, `aspect_ratios`, `aspect_ratio_keywords`, and `image_geometry`. Reuse matching search records from the pinned source index for inherited entries and add or update records for the author's changes.
 
-**Browse indexes.** Write one row per template hosted in the author Dataset or submitted folder, including previous author-hosted entries. Sort rows by `type`, `title`, and `id`. Use the public dataset’s field order and types.
+**Browse indexes.** Write one row per template hosted in the author Dataset, including previous author-hosted entries. Sort rows by `type`, `title`, and `id`. Use the public dataset’s field order and types.
 
 - `id`, `title`, `type`, `scenario`, `purpose`, `domain`, `subject`, `style`, `palette`, and `orientation` are strings. Use the catalog labels for facets and use the Subject as `title`. Orientation is `portrait`, `landscape`, `square`, or `mixed` if pages have different orientations.
-- `keywords` is a list of strings from the template's `content_keywords`, with duplicates removed. `preview` and `download` are strings pointing to `previews/<template_id>.webp` and `bundles/<template_id>.zip` relative to the uploaded folder.
+- `keywords` is a list of strings from the template's `content_keywords`, with duplicates removed. `preview` and `download` are strings pointing to `previews/<template_id>/001.webp` and `bundles/<template_id>.zip` relative to the uploaded folder. Use `pages` to enumerate the numbered previews. Only unchanged legacy rows may retain `previews/<template_id>.webp`, which shows the first image alone.
 - `bytes` is the exact ZIP size (Parquet `int64`), `pages` is the number of reference images (`int32`), `sha256` is the lowercase hexadecimal SHA-256 of the ZIP bytes, and `source_path` is the template's `items/<type-slug>/<template_id>` folder inside the ZIP. `sha256` and `source_path` are strings.
 
 Store the rows as a UTF-8 JSON array in `browse/templates.json`. Gzip those exact bytes into `browse/templates.json.gz`. Write the same rows in the same field order to `browse/templates.parquet` with required (non-nullable) columns and Zstandard compression. For a new Dataset at the repo root, include a `README.md` Dataset card with this frontmatter. Preserve existing card settings and Hub-managed `.gitattributes` when updating an author repo.
@@ -79,7 +80,7 @@ configs:
 
 The reviewer resolves each `add` to `bundles/<item_id>.zip` and opens the `path` inside it. Keep inherited templates in the author catalog with their original pinned source repository, revision, and catalog path in `_meta.designx_source` (`repo_id`, `revision`, `path`). Preserve any per-template source overrides. Reuse inherited assets at their source. The author browse indexes enumerate the files actually hosted by the author.
 
-Before uploading, verify that the SQLite header hash matches the catalog and the index paths match the catalog leaves. Read back the three browse indexes and compare their rows. For each new template, verify that the operation, browse row, metadata ID, ZIP members, and preview all agree. Check ZIP integrity and compare the archive size and SHA-256 with the browse row.
+Before uploading, verify that the SQLite header hash matches the catalog and the index paths match the catalog leaves. Read back the three browse indexes and compare their rows. For each new template, verify that the operation, browse row, metadata ID, ZIP members, and previews all agree. Check every numbered WebP from 1 through `pages` against the corresponding reference image. Check ZIP integrity and compare the archive size and SHA-256 with the browse row.
 
 ## Prepare the operation log for Git
 

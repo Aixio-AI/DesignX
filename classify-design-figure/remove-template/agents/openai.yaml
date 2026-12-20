@@ -1,0 +1,4 @@
+interface:
+  display_name: "Remove DesignX Template"
+  short_description: "Remove one local template by its exact ID"
+  default_prompt: "Use $remove-template to remove the template I specify by ID from my local DesignX library."

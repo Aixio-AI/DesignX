@@ -1,6 +1,7 @@
 """Offline compatibility tests for the shared installer, CLI, JSON and MCP adapters."""
 import asyncio
 from contextlib import redirect_stdout
+import hashlib
 from importlib.util import find_spec
 import io
 import json
@@ -10,6 +11,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,17 +41,48 @@ class ClientInstallation(unittest.TestCase):
         self.assertEqual(config["next_update_prompt"], due)
         self.assertEqual(len(config["skill_dirs"]), 4)
         for path in [extra, *(self.home / sub for sub in install.CLIENT_DIRS.values())]:
-            for name, expected in (("designx", install.USER_SKILL), ("designx-update", install.UPDATE_SKILL)):
-                self.assertEqual((path / name / "SKILL.md").read_text(encoding="utf-8"), expected)
+            self.assertEqual((path / "designx/SKILL.md").read_text(encoding="utf-8"),
+                             install.USER_SKILL)
+            self.assertFalse((path / "designx-update").exists())
         removed = extra / "designx/SKILL.md"
         removed.unlink()
         self.setup_clients(refresh=True)
         self.assertFalse(removed.exists())
-        edited = extra / "designx-update/SKILL.md"
+
+        edited = self.home / ".agents/skills/designx/SKILL.md"
         edited.write_text("My custom instructions", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "different Skill"):
             self.setup_clients(refresh=True)
         self.assertEqual(edited.read_text(encoding="utf-8"), "My custom instructions")
+
+    def test_retires_only_managed_standalone_update_skills(self):
+        extra = self.home / "custom tools"
+        self.setup_clients(clients=["codex", "claude-code"], skills_dirs=[extra])
+        default_legacy = self.home / ".agents/skills/designx-update/SKILL.md"
+        saved_legacy = extra / "designx-update/SKILL.md"
+        custom = self.home / ".claude/skills/designx-update/SKILL.md"
+        for path in (default_legacy, saved_legacy, custom):
+            path.parent.mkdir()
+
+        managed_content = "A known legacy launcher\n"
+        default_legacy.write_text(managed_content, encoding="utf-8")
+        saved_legacy.write_text(managed_content, encoding="utf-8")
+        custom.write_text("My custom update procedure", encoding="utf-8")
+        attachment = saved_legacy.with_name("notes.txt")
+        attachment.write_text("User notes", encoding="utf-8")
+
+        managed_hash = hashlib.sha256(managed_content.encode("utf-8")).hexdigest()
+        with patch.object(install, "LEGACY_UPDATE_SKILL_HASHES", {managed_hash}):
+            self.setup_clients(library_only=True)
+            self.assertTrue(default_legacy.is_file())
+            self.setup_clients(clients=["codex"])
+            self.assertFalse(default_legacy.parent.exists())
+            self.assertTrue(saved_legacy.is_file())
+            self.setup_clients(refresh=True)
+
+        self.assertFalse(saved_legacy.exists())
+        self.assertEqual(attachment.read_text(encoding="utf-8"), "User notes")
+        self.assertEqual(custom.read_text(encoding="utf-8"), "My custom update procedure")
 
     def test_library_only_and_explicit_client(self):
         self.setup_clients(library_only=True)

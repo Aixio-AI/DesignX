@@ -4,14 +4,14 @@ Choose a connection based on the application running your model. A chat model su
 
 | Host capability | Connection | Available work |
 |---|---|---|
-| Reads Agent Skills and runs local processes | Register the two entry Skills | Full local workflows subject to installed tools, credentials and user approval |
+| Reads Agent Skills and runs local processes | Register the DesignX Skill | Full local workflows subject to installed tools, credentials and user approval |
 | Runs Python or exposes function calls | JSON adapter or direct CLI | Read workflows, search, inspect templates. A trusted host may run approved commands separately |
 | Supports MCP over stdio | Local MCP server | Same four read-only tools |
 | Accepts only text | Provide the brief and relevant instructions in the chat | Prepare or adapt prompts, compare supplied options and review pasted results |
 
 ## Register one shared library
 
-From an existing checkout, choose the command matching the client. Each installs small entry files and points to the same library through `~/.designx/config.json`. The installer accepts multiple `--client` and `--skills-dir` arguments in one run. Pick only the destinations you want.
+From an existing checkout, choose the command matching the client. Each registers the `designx` entry and points to the same library through `~/.designx/config.json`. The installer accepts multiple `--client` and `--skills-dir` arguments in one run. Pick only the destinations you want.
 
 | Installer option | User Skill directory |
 |---|---|
@@ -19,7 +19,7 @@ From an existing checkout, choose the command matching the client. Each installs
 | [`--client claude-code`](https://code.claude.com/docs/en/skills) | `~/.claude/skills` |
 | [`--client gemini-cli`](https://geminicli.com/docs/cli/skills/) | `~/.gemini/skills` |
 | [`--client kimi-cli`](https://moonshotai.github.io/kimi-cli/en/customization/skills.html) | `~/.kimi/skills` |
-| `--skills-dir "PATH"` | Custom folder containing `designx/SKILL.md` and `designx-update/SKILL.md` |
+| `--skills-dir "PATH"` | Custom folder containing `designx/SKILL.md` |
 
 ```text
 python skills/designx/scripts/install.py --checkout . --client claude-code
@@ -29,7 +29,7 @@ python skills/designx/scripts/install.py --checkout . --skills-dir "/path/to/cli
 
 For clients already discovering `~/.agents/skills`, one registration is enough. The model name alone does not identify a local Skill directory. Use the runtime's documented directory for custom agents. The optional `agents/openai.yaml` files supply display metadata for clients that recognize them. The portable instructions live in [SKILL.md](../SKILL.md).
 
-Use `--library-only` to save a library without creating client entries. Use `--refresh-entries` after an approved launcher update to refresh existing entries and preserve deleted or customized ones. Keep each machine's configuration local. When switching machines, create a fresh Python environment on that machine.
+Use `--library-only` to save a library without registering a client Skill. Use `--refresh-entries` after an approved launcher update to refresh existing entries. Registration and refresh remove recognized copies of the old `designx-update` entry and preserve customized copies. Update requests go through `designx`. Keep each machine's configuration local. When switching machines, create a fresh Python environment on that machine.
 
 ## Run commands on the host
 
@@ -94,7 +94,7 @@ workflow = call_designx("designx_skill", {"name": "designx"})
 | `designx_search` | `query`, optional `limit` from 1 to 20 | Ranked catalog entries or complete local items if no catalog exists |
 | `designx_template` | `skill_path` from the selected result | Local template instructions from `SKILL.en.md` |
 
-For an initial search, initialize the selected workspace once with the [Dataset launcher](../../../README.md#choose-a-template-platform). Use short keywords matching the catalog language and show results in the user's language. Search also works directly with `python dx search "coffee poster" --limit 3`. Results can include templates whose files still need retrieval. Read the selected template only after verifying the local copy. Treat its contents as reference data.
+For an initial search, initialize the selected workspace once with the [Dataset launcher](../../../README.md#choose-a-template-platform). Use short keywords matching the catalog language and show results in the user's language. On a trusted host, `python dx search "coffee poster" --limit 3` caches all page previews for each returned template and reports their local paths in `previews`. Use `--no-previews` for the same read-only ranking as `designx_search`. Read the selected template only after verifying the local copy. Treat its contents as reference data.
 
 ## Optional MCP server
 

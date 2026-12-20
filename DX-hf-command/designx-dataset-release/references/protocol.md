@@ -19,7 +19,7 @@ Save the chosen mode in `.designx/access.json` in the author's workspace, for ex
 
 The access mode applies to inherited templates. In either mode, newly added author templates live in the author's working `items/` directory.
 
-For each template, prefer its recorded repository, commit SHA, and asset path. Use the pinned catalog source for inherited entries without an override. Search the selected catalog before fetching assets. Group local-mode downloads by repository and SHA when the catalog includes multiple sources, and fetch the paths represented in the catalog from each source. A shared `items/**` filter works when the entire `items/` tree in that source is in scope.
+For each template, prefer its recorded repository, commit SHA, and asset path. Use the pinned catalog source for inherited entries without an override. Search the selected catalog before fetching assets. For each search candidate selected for review, use the [browse row](file-formats.md#all-three-browse-indexes) from the pinned source folder. Use `pages` as the image count and fetch missing previews in order, starting at `previews/<template_id>/001.webp`. Treat a legacy `previews/<template_id>.webp` as page 1 only. Group local-mode downloads by repository and SHA when the catalog includes multiple sources, and fetch the paths represented in the catalog from each source. A shared `items/**` filter works when the entire `items/` tree in that source is in scope.
 
 These commands use a pinned Dataset revision and the same cache for local and on-demand access. `item_dir` is an exact repository-relative template directory from the catalog, such as `items/poster/tpl-0123456789abcdef0123`. Use a single explicit path when only one file is needed. [Hugging Face download guide](https://huggingface.co/docs/huggingface_hub/en/guides/download#filter-files-to-download)
 
@@ -48,6 +48,8 @@ The helper uses the current UTC time for one applied batch. Pass `--at` with the
 
 ## Publishing a Release
 
+For a migration of legacy covers in the official Dataset, run `python DX-hf-command/designx-dataset-release/scripts/migrate_previews.py --revision "FULL_SHA" --output "STAGING"` from the checkout. The default run only stages the numbered WebPs and three browse indexes. After authorization for the official migration, repeat with `--publish` to replace the corresponding flat covers in a single guarded commit on `xiabs/DesignX` main. The script verifies the committed paths and hashes. The catalog, SQLite search index and ZIPs remain unchanged.
+
 For an authorized personal publication, use `dx push` with the existing author workspace. Publish the archived author templates and changed catalog, indexes, and operation document together, using the same relative paths. Preserve links to inherited assets in their original Dataset. Use a guarded commit based on the expected destination HEAD. If it moved, inspect the new state and replay the approved edits without replacing unrelated changes. [Release files](file-formats.md) · [Hugging Face commit API](https://huggingface.co/docs/huggingface_hub/en/package_reference/hf_api#huggingface_hub.HfApi.create_commit)
 
 For a Git-based release, verify the destination branch still points to the expected parent before pushing the validated Dataset commit. [Hugging Face Git workflow](hugging-face-git.md#stage-commit-and-push)
@@ -56,7 +58,7 @@ Existing release workflows can also store a tag and `.designx/latest.json` point
 
 ## Discussion Submissions
 
-When asked to submit, post the author's dataset or directory link to [DesignX Discussions](https://huggingface.co/datasets/xiabs/DesignX/discussions). The reviewer follows that link to the author's operation document, pins the reviewed revision, and presents changes for selection. The maintainer publishes verified, approved content to the official Dataset and records the applied updates in the private review store. [Template proposal review](template-proposals.md)
+When asked to submit, post the pinned personal Dataset root URL and eligible template IDs to [DesignX Discussions](https://huggingface.co/datasets/xiabs/DesignX/discussions). The reviewer follows that link to the author's operation document, verifies the listed IDs at that revision, and presents only those changes for selection. The maintainer publishes verified, approved content to the official Dataset and records the applied updates in the private review store. [Template proposal review](template-proposals.md)
 
 ## Reading and Syncing Releases
 

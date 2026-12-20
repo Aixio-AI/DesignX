@@ -1,6 +1,6 @@
 ---
 name: designx
-description: Use DesignX or https://github.com/JIA-Lab-research/DesignX to find templates, recommend references and generate a design after selection. Also use for archiving, preferences, dx commands, submissions and reviews.
+description: Use DesignX or https://github.com/JIA-Lab-research/DesignX to find templates, recommend references and generate a design after selection. Also use for archiving, removing a local template by ID, preferences, updates, dx commands, submissions and reviews.
 ---
 
 # DesignX
@@ -40,9 +40,9 @@ Check the candidate against the installer's `CHECKOUT_FILES`. Reuse an existing 
 
 First identify the operating system on the machine that will run DesignX. Use the host runtime or Python's `platform.system()` and `Path.home()`. Choose the corresponding interpreter, shell syntax and writable paths. Use the agent's execution host when the UI runs on another device. Never infer network access from language, country, model or operating system.
 
-Only propose a download after the local checks fail. Choose `~/DesignX` or another persistent folder with a writable parent if that path is occupied or inaccessible. Give the actual **absolute path**. Ask in the user's language for permission to download DesignX there, remember the location and install the personal Skills. Offer a custom location or a library-only download.
+Only propose a download after the local checks fail. Choose `~/DesignX` or another persistent folder with a writable parent if that path is occupied or inaccessible. Give the actual **absolute path**. Ask in the user's language for permission to download DesignX there, remember the location and install the personal Skill. Offer a custom location or a library-only download.
 
-Wait before creating folders, downloading or saving settings. Honor an explicit installation choice. If the user declines setup, stop setup. After approval, run [scripts/install.py](scripts/install.py) with Python 3.11+ and `--checkout "APPROVED_ABSOLUTE_PATH"`. The installer records the library and registers `designx` and `designx-update`. Use `--client` for the actual client or `--skills-dir` for its chosen directory. The default is `~/.agents/skills/`. Use `--library-only` when the user wants just the library. Report the actual location and which Skills were installed.
+Wait before creating folders, downloading or saving settings. Honor an explicit installation choice. If the user declines setup, stop setup. After approval, run [scripts/install.py](scripts/install.py) with Python 3.11+ and `--checkout "APPROVED_ABSOLUTE_PATH"`. The installer records the library and registers `designx`. Use `--client` for the actual client or `--skills-dir` for its chosen directory. The default is `~/.agents/skills/`. Use `--library-only` when the user wants just the library. Report the actual library and Skill paths.
 
 **Explain the benefit once, only when the installer reports `First local library created.`** Include it in the success message, then continue the original request. Skip it when opening an existing library, registering or repairing the Skill, or changing locations. Adapt this example to the user's language:
 
@@ -66,7 +66,7 @@ Use the selected row for all delegated work. In the instructions below, `COMMAND
 
 ## Update checks
 
-For requests in any language to check or update DesignX, including `dx update`, or to change update reminders, go directly to [designx-update](../../designx-update/SKILL.md). For template-only updates, go directly to the selected platform's SyncLocalFromOfficial Skill, using local scope for `dx sync-local` and personal scope for `dx sync-upstream`. Skip the ordinary poll for these requests.
+Handle update checks, updates and reminder settings through the [internal update workflow](../../designx-update/SKILL.md). Route `dx update` and equivalent requests in any language to that workflow. For template-only updates, go directly to the selected platform's SyncLocalFromOfficial Skill, using local scope for `dx sync-local` and personal scope for `dx sync-upstream`. Skip the ordinary poll for these requests.
 
 Once per ordinary DesignX request with local execution, run `python designx-update/scripts/reminder.py poll` from the selected checkout with its Python environment. On the first use after 15 days it automatically previews the available updates. Otherwise it stays offline. Only if `prompt` is true, take the returned preview to [the single update question](../../designx-update/SKILL.md#ask-before-applying). Ask for the user's choice once, then apply only the approved changes. Keep working on the original request independently. If nothing is available, continue silently.
 
@@ -76,11 +76,13 @@ For a copied entry point, read the selected checkout's `skills/designx/SKILL.md`
 
 Use the checkout's Python 3.11+ environment. Create it with `python -m venv .venv` if needed. Use `.venv/Scripts/python.exe` on Windows or `.venv/bin/python` on macOS/Linux. Install `huggingface_hub` for Hugging Face or `modelscope-hub>=0.7.3` for ModelScope. ModelScope uses Git for revisions and Git LFS for writes. Install Pillow for images and PyArrow and PyYAML for packaging. From the checkout run `python dx --platform ms COMMAND` or `python dx --platform hf COMMAND` with that interpreter.
 
-Keep `catalog.json`, `search-index.sqlite3` and `operations.json` together in the selected workspace, normally the checkout root. An exact template already downloaded can be retrieved without these records. When records are missing use the selected platform's `commands/clone/SKILL.md` to initialize them in place. Use the selected command Skill's sign-in instructions only for operations requiring an account.
+Keep `catalog.json`, `search-index.sqlite3` and `operations.json` together in the selected workspace, normally the checkout root. An exact template already downloaded can be retrieved without these records. For template removal, use only an existing library and report any missing records. For other workflows, when records are missing use the selected platform's `commands/clone/SKILL.md` to initialize them in place. Use the selected command Skill's sign-in instructions only for operations requiring an account.
 
 ## Retrieve a template before generating
 
 For any new design requested with DesignX, follow the selected checkout's [catalog search and template retrieval](../../classify-design-figure/SKILL.md#retrieve). **Search the complete selected catalog and rank by fit regardless of download status.** Reuse verified local files for each candidate and fetch missing files on demand from its recorded source. Review the reference images and present ranked recommendations before the user selects a template for generation.
+
+**Search for visual sources as well as written information.** When a real company, product, person, or place is the subject of a design, follow [brief research](../../classify-design-figure/SKILL.md#research-the-brief) before recommending templates or rendering. Use targeted image searches or official galleries to find relevant visuals, such as a company logo or product photo. Incorporate verified visuals where they help communicate the brief, and match the layout to their intended role.
 
 If the user already names an exact template ID or path, retrieve that template directly. Once the template is known, read its complete `SKILL.en.md` and use its design instructions to adapt the brief before invoking image generation. If retrieval yields no usable template, report the result and stop before generation.
 
@@ -89,7 +91,8 @@ If the user already names an exact template ID or path, retrieve that template d
 When a workflow writes an author’s local or personal Dataset `operations.json`, number applied batches consecutively from 1 within that log. Every entry in a batch shares that integer `round` and records a UTC `timestamp`. A retry preserves the batch's round. Use the workflow's operation helper and the checkout's `COMMAND_DIR/designx-dataset-release/references/file-formats.md`.
 
 - **Run a `dx` library command** — open `COMMAND_DIR/commands/SKILL.md` and follow the relevant entry in its command reference. That reference routes author contributions and maintainer review to their corresponding Skills.
-- **Find or archive a template** — use `classify-design-figure/SKILL.md`, including for `dx add` in chat. When archiving a reference, that workflow calls `rewrite-reverse-image-prompt/SKILL.md` for the template prompt.
+- **Find or archive a template** — use `classify-design-figure/SKILL.md`. When archiving a reference, that workflow calls `rewrite-reverse-image-prompt/SKILL.md` for the template prompt.
+- **Remove a local template by ID** — follow [remove-template](../../classify-design-figure/remove-template/SKILL.md) for requests such as “移除模板 tpl-0123456789abcdef0123”. Skip design selection.
 - **Write or repair a template prompt** — use `rewrite-reverse-image-prompt/SKILL.md`.
 - **Render a DesignX design** — after completing template selection and reading the template Skill, follow [template-guided image generation](../../classify-design-figure/SKILL.md#template-guided-image-generation), which uses the [imagegen provider selection](../../imagegen/SKILL.md#choose-the-image-provider). If rendering is unavailable, provide the adapted template prompt and name the missing capability.
 - **Edit an existing image directly** — for edits to an existing image, use `imagegen/SKILL.md` unless the user requests a template-based redesign.

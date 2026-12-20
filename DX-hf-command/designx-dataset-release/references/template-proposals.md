@@ -1,6 +1,6 @@
 # Review DesignX template submissions
 
-An author maintains their own catalog and operation document. If they choose to offer changes to DesignX, they submit their Dataset or folder link to the [DesignX Discussions](https://huggingface.co/datasets/xiabs/DesignX/discussions). The maintainer reads the author's records and selects changes for a separate official release of `xiabs/DesignX`.
+An author maintains their own catalog and operation document. If they choose to offer changes to DesignX, they submit the pinned personal Dataset root URL and eligible template IDs to the [DesignX Discussions](https://huggingface.co/datasets/xiabs/DesignX/discussions). The maintainer reads the author's records and selects changes for a separate official release of `xiabs/DesignX`.
 
 For `dx merge` on the official bundle Dataset, follow the [merge Skill](../../commands/merge/SKILL.md) for maintainer approval and source metadata.
 
@@ -8,7 +8,7 @@ For `dx merge` on the official bundle Dataset, follow the [merge Skill](../../co
 
 1. Open the author link. Resolve a moving branch or tag to its full commit SHA and use that revision for the review. Keep the revision used for a preview when applying the maintainer's selection.
 2. Use the document named by the author when available. Otherwise check for `operations.json` in the linked folder and then at the Dataset root. Existing authors may use `operations.md`, `operations.jsonl`, or `.designx/operations.jsonl`. Use their recorded format when the intended operations and targets are clear. If more than one document could apply, identify the ambiguity. [Operation format](file-formats.md#operationsjson)
-3. Review each operation against the current official release. For an addition, locate the original template entry and its assets at the reviewed revision. Verify provenance, license, ordered image files, and duplicates. For a deletion, resolve the exact official item, compare it with the relevant baseline, and flag a conflict if the target has changed. Show proposed additions, deletions, and conflicts before applying the selected changes.
+3. Review only the listed operations against the current official release. For an addition, locate the original template entry and its assets at the reviewed revision. Verify provenance, license, ordered image files, and duplicates. For a deletion, resolve the exact official item, compare it with the relevant baseline, and flag a conflict if the target has changed. Show proposed additions, deletions, and conflicts before applying the selected changes.
 
 For a submission review, fetch the operation document and the exact assets needed to review or apply the selected changes. The workspace's local-library choice applies to its selected library. [Template access modes](protocol.md#template-access)
 

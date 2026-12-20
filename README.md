@@ -30,7 +30,7 @@ python3 install.py --checkout "/Volumes/Design Library/DesignX"
 python skills/designx/scripts/install.py --checkout .
 ```
 
-To change the default, ask “把 DesignX 的默认库设为 D:\DesignX” or use `--checkout` with the exact directory. A new or empty folder starts a fresh library. Existing templates stay in their original location. The installer records the absolute path in `~/.designx/config.json` and registers `designx` and `designx-update` under `~/.agents/skills/` by default. Use `--client claude-code`, `--client gemini-cli`, `--client kimi-cli` or `--skills-dir "PATH"` for a different client. Multiple clients can share one checkout. See [all installation options](skills/designx/references/clients.md#register-one-shared-library). If a saved drive is offline, reconnect it or select another folder.
+To change the default, ask “把 DesignX 的默认库设为 D:\DesignX” or use `--checkout` with the exact directory. A new or empty folder starts a fresh library. Existing templates stay in their original location. The installer records the absolute path in `~/.designx/config.json` and registers `designx` under `~/.agents/skills/` by default. Use `--client claude-code`, `--client gemini-cli`, `--client kimi-cli` or `--skills-dir "PATH"` for a different client. Multiple clients can share one checkout. See [all installation options](skills/designx/references/clients.md#register-one-shared-library). If a saved drive is offline, reconnect it or select another folder.
 
 ### Project installation and other clients
 
@@ -59,9 +59,9 @@ Open a new agent session and ask it to use DesignX. For example, “Use DesignX 
 
 ## Check for updates
 
-Ask to check for DesignX updates in your language, for example “检查 DesignX 更新” or “DesignX の更新を確認して”. You can also type `dx update`. With local command access, the [update Skill](designx-update/SKILL.md) automatically checks for changes on your first DesignX request after each 15-day interval. If updates are available, it summarizes them and asks once which to apply. Otherwise it stays quiet. You can pause or resume these checks.
+Ask the `designx` Skill to check for updates in your language, for example “检查 DesignX 更新” or “DesignX の更新を確認して”. You can also send `dx update` in chat. With local command access, DesignX checks for changes on your first request after each 15-day interval. If updates are available, it summarizes them and asks once which to apply. Otherwise it stays quiet. You can pause or resume these checks.
 
-The update Skill handles GitHub changes and calls [ModelScope SyncLocalFromOfficial](DX-ms-command/SyncLocalFromOfficial/SKILL.md) or [Hugging Face SyncLocalFromOfficial](DX-hf-command/SyncLocalFromOfficial/SKILL.md) for template updates. You can choose individual destinations or skip the update.
+The [update workflow](designx-update/SKILL.md) handles GitHub changes and calls [ModelScope SyncLocalFromOfficial](DX-ms-command/SyncLocalFromOfficial/SKILL.md) or [Hugging Face SyncLocalFromOfficial](DX-hf-command/SyncLocalFromOfficial/SKILL.md) for template updates. You can choose individual destinations or skip the update.
 
 - **GitHub Skills** — compare official `main` with the local checkout. Update a clean `main` by fast-forward, including its workflow scripts. Local edits or conflicts are reported for your review.
 - **Local template library** — preview additions, changes and removals from the selected official Dataset. Sync the catalog and index while preserving local additions and operation history.
@@ -126,7 +126,11 @@ These paths are fixed for the checkout, including when a task specifies a separa
 
 ### Find or archive a template
 
-- **`classify-design-figure`**. Use when you want template recommendations for a brief or want to classify and archive a reference image or multipage set. For recommendations, it ranks up to 10 templates and waits for your choice before generation. For archiving, ask to add a template or send `dx add` in chat. This Skill classifies the reference, archives it, and updates the local library. [Skill instructions](classify-design-figure/SKILL.md)
+- **`classify-design-figure`**. Use when you want template recommendations for a brief or want to classify and archive a reference image or multipage set. For recommendations, it ranks up to 10 templates and waits for your choice before generation. To archive a template, give the agent the path to the image or folder. This Skill classifies the reference, archives it, and updates the local library. [Skill instructions](classify-design-figure/SKILL.md)
+
+### Remove a local template
+
+- **`remove-template`**. Ask the agent to “remove template `tpl-0123456789abcdef0123`” using the exact ID you want to remove. The template disappears from catalog search, and the agent records the deletion in `operations.json`. The files under `items/` and remote Datasets stay in place. [Skill instructions](classify-design-figure/remove-template/SKILL.md)
 - **`rewrite-reverse-image-prompt`**. Use when you want a reusable image prompt from a reference or need to write or repair a template's `SKILL.en.md`. It produces one self-contained prompt per page with rewritten copy and guidance for layout, typography, color, and imagery. [Skill instructions](rewrite-reverse-image-prompt/SKILL.md)
 
 ### Generate an image and remember your choice
@@ -144,7 +148,7 @@ The links below describe Hugging Face. For ModelScope use the [corresponding com
 - **`sync-upstream`**. Run `./dx sync-upstream` to merge the latest official catalog and search index into your remote `DesignX-dev` while keeping your personal additions and operation log. [Sync upstream Skill](DX-hf-command/commands/sync-upstream/SKILL.md)
 - **`pull`**. Run `./dx pull` to merge the three personal Dataset records into your workspace. Shared events adopt the remote record, including its operation time and recorded first publication time. [Pull Skill](DX-hf-command/commands/pull/SKILL.md)
 - **`push`**. Send `dx push` in chat to publish new or revised template ZIPs, WebP previews, browse indexes, and the library records to your personal Dataset. The command returns a pinned version you can share. [Push Skill](DX-hf-command/commands/push/SKILL.md)
-- **`submit`**. Send `dx submit` in chat to submit all eligible new templates together. The agent publishes the files to your personal Dataset and links their exact revision in one official DesignX Discussion for review. [Submit Skill](DX-hf-command/commands/submit/SKILL.md)
+- **`submit`**. Send `dx submit` in chat to submit all eligible new templates together. The agent links a fixed revision of your personal Dataset root and lists the template IDs for review. It reuses the published files without creating a submission folder. [Submit Skill](DX-hf-command/commands/submit/SKILL.md)
 - **`merge`**. As a maintainer, send `dx merge <Discussion URL>` or ask to review the Discussion in chat. For example, send `审核一下 <Discussion URL>`. `dx review` is an alias. Select the templates on the private checklist, wait for it to save, and confirm that you want to continue in your own language. This confirmation authorizes DesignX to validate the accepted templates, repair their classification or `SKILL.en.md` when needed, and publish the templates that pass to `main` in `xiabs/DesignX`. DesignX records the decisions and verified updates in the private review Dataset. [Merge Skill](DX-hf-command/commands/merge/SKILL.md) · [DesignX Discussions](https://huggingface.co/datasets/xiabs/DesignX/discussions)
 - **`SyncLocalFromOfficial`**. Ask to bring official updates into your workspace and any existing personal `DesignX-dev`. It syncs the catalog and search index, preserves author changes, and merges matching template IDs into one entry. [Skill instructions](DX-hf-command/SyncLocalFromOfficial/SKILL.md)
 - **`SyncForkFromLocal`**. Use for an author request spanning these steps, such as `给我合并到主线上 <DesignX checkout path>`. It routes personal synchronization and publication through to official review. [Skill instructions](DX-hf-command/SyncForkFromLocal/SKILL.md)
@@ -172,7 +176,7 @@ A library with one suitable template should return a single option. Use its numb
 
 The agent records the confirmed choice and uses the selected template's `SKILL.en.md` with the brief to generate the new poster. The generation step uses the current platform’s image tool or your configured API. [Generation workflow](classify-design-figure/SKILL.md#template-guided-image-generation)
 
-To bring this template into a separate author library, send `dx add` to your agent with the archived template folder and the destination workspace. Send `dx push` in chat to publish the complete template package to your personal Dataset. Send `dx submit` when you want all eligible additions reviewed by the official project.
+To bring this template into a separate author library, give your agent the archived template folder and the destination workspace and ask it to import the template. Send `dx push` in chat to publish the complete template package to your personal Dataset. Send `dx submit` when you want all eligible additions reviewed by the official project.
 
 ## Template library commands
 
@@ -180,16 +184,18 @@ The two public Datasets publish the catalog, indexes and template assets. Mainta
 
 If your workspace already contains valid `catalog.json`, `search-index.sqlite3`, and `operations.json`, sign in on the [selected platform](#choose-a-template-platform) and run `./dx push` to publish it directly. The command creates the personal Dataset when needed. To start from the official snapshot, run `./dx clone` for a local library or `./dx fork` for a personal Dataset. Each initializes a new author log from that snapshot. Use `./dx fork --name my-dataset` to choose a different Dataset name.
 
-Run `./dx sync-local` to merge official catalog and index updates into the local workspace. Run `./dx sync-upstream` to do the same for an existing personal Dataset. Both support `--dry-run`. To update both in the agent conversation, ask your agent to run SyncLocalFromOfficial. Run `./dx pull` to merge your personal Dataset’s three records into the workspace. Run `./dx push` to package and publish templates from the checkout, or pass an archived workspace or prepared package such as `./dx push ./staging`. You can also send `dx push` in chat. The default personal Dataset is the configured repository or `<username>/DesignX-dev`. From any working directory, pass the absolute path to `dx` to the checkout’s Python interpreter. Send `dx add`, `dx submit`, and `dx merge` in the agent conversation. [Command reference](DX-hf-command/commands/references/dx-commands.md)
+Run `./dx sync-local` to merge official catalog and index updates into the local workspace. Run `./dx sync-upstream` to do the same for an existing personal Dataset. Both support `--dry-run`. To update both in the agent conversation, ask your agent to run SyncLocalFromOfficial. Run `./dx pull` to merge your personal Dataset’s three records into the workspace. Run `./dx push` to package and publish templates from the checkout, or pass an archived workspace or prepared package such as `./dx push ./staging`. You can also send `dx push` in chat. The default personal Dataset is the configured repository or `<username>/DesignX-dev`. From any working directory, pass the absolute path to `dx` to the checkout’s Python interpreter. Send `dx submit` and `dx merge` in the agent conversation. [Command reference](DX-hf-command/commands/references/dx-commands.md)
 
 - **Setup and sync** cover `dx init`, `dx fork`, `dx sync-local`, `dx sync-upstream`, `dx clone`, `dx fetch`, and `dx pull`. A default clone reuses existing root records and initializes missing records from one pinned source.
-- **Author changes and publication** cover `dx add`, `dx remove`, `dx status`, `dx diff`, `dx commit`, `dx log`, and `dx push`. [Author command reference](DX-hf-command/commands/references/dx-commands.md#edit-inspect-and-publish-an-author-library)
+- **Publish your library** with `dx push`. [Publishing instructions](DX-hf-command/commands/references/dx-commands.md#publish-an-author-library)
 - **Official contributions and releases** cover `dx submit`, `dx merge`, `dx revert`, and `dx release`. The `dx review` alias starts the `dx merge` workflow. [Review and merge](DX-hf-command/commands/merge/SKILL.md)
-- **Template lookup** uses `dx search` to search the complete selected catalog and rank templates by fit. [Template retrieval](classify-design-figure/SKILL.md#retrieve)
+- **Template lookup** uses `dx search "coffee poster" --limit 3` to rank the complete selected catalog and cache a preview of every page of each result. Add `--no-previews` for ranking alone. [Template retrieval](classify-design-figure/SKILL.md#retrieve)
 
 ## Connect a template library
 
-DesignX searches the complete selected catalog regardless of which templates have been downloaded. For each candidate it needs to inspect or use, it reuses verified files under `items/` or in the local cache and fetches missing files on demand. Use `dx clone` to initialize missing library records and `dx sync-local` to request updated official data. [Retrieval instructions](classify-design-figure/SKILL.md#retrieve) · [DesignX Dataset](https://huggingface.co/datasets/xiabs/DesignX)
+Search results include a page count in `pages` when known and ordered local image paths in `previews` when available. Each published template has its own folder starting at `previews/<template-id>/001.webp`. Search reuses verified local previews and fetches missing pages on demand. Older multi-image releases may need a one-time ZIP download to generate all pages. If retrieval fails, the match stays in the ranking with a `preview_error`.
+
+Use `dx clone` to initialize missing library records and `dx sync-local` to request updated official data. [Retrieval instructions](classify-design-figure/SKILL.md#retrieve) · [DesignX Dataset](https://huggingface.co/datasets/xiabs/DesignX)
 
 To clone the official `xiabs/DesignX` records, run `./dx clone` from the DesignX root. To copy the three records from your own Hugging Face Dataset to the same destination, use `--source`. The ModelScope equivalent is `python dx --platform ms clone --source https://www.modelscope.cn/datasets/YOUR-ACCOUNT/YOUR-DATASET`.
 

@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 from clone.clone_records import DEFAULT_SOURCE, HUB, RECORDS, parse_source
 from dataset_platform import choose_platform
 from iteration import is_relative_path, require
+from preview_paths import row_preview_names
 from pull.catalog_merge import read_snapshot
 from pull.log_merge import read_log
 from pull.pull_records import encoded, install, locked_workspace, repo_url, selected_source
@@ -103,11 +104,16 @@ def preserve_log_headers(original, target, expected_head):
         target.write_bytes(encoded(merged))
 
 
+def row_assets(row):
+    yield row['download']
+    yield from row_preview_names(row)
+
+
 def retained_files(api, repo, head, rows, local, remote):
     """Verify assets referenced by unchanged browse rows but omitted from local staging."""
     retained = {}
     for row in rows.values():
-        for name in (row['preview'], row['download']):
+        for name in row_assets(row):
             if name in local:
                 continue
             entry = remote.get(name)
@@ -215,7 +221,7 @@ def push_package(directory, repo=None, path=None, expected_parent=None, prior_fo
                     f'The package would drop hosted template {item}. Record its removal or carry it forward.')
         hashes = {name: local_hashes(staged / name) for name in names}
         paths = set(names)
-        paths.update(row[key] for row in rows.values() for key in ('download', 'preview'))
+        paths.update(name for row in rows.values() for name in row_assets(row))
         remote = remote_entries(api, repo_id, head, folder, sorted(paths))
         retained = retained_files(api, repo_id, head, rows, hashes, remote)
         changed = [name for name in names if name not in remote or not same_blob(remote[name], hashes[name])]

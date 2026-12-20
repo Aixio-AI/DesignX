@@ -1,0 +1,122 @@
+"""Exercise the official migration against an isolated local Dataset."""
+from importlib.util import find_spec
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@unittest.skipUnless(all(find_spec(name) for name in ('huggingface_hub', 'pyarrow', 'PIL')), 'Missing package tools')
+class MigrationTest(unittest.TestCase):
+    def test_official_previews(self):
+        # Isolate the two platforms' same-named command modules.
+        run = subprocess.run([sys.executable, '-B', __file__, '--offline'], capture_output=True, timeout=45)
+        self.assertEqual(run.returncode, 0, run.stderr)
+
+    def exercise(self):
+        import huggingface_hub as hf
+        from PIL import Image
+        from test_preview_package import make_library
+        sys.path.insert(0, str(ROOT / 'DX-hf-command/designx-dataset-release/scripts'))
+        from migrate_previews import BROWSE, DEFAULT_SOURCE, browse_rows, local_hashes, migrate
+        from push.stage_workspace import stage_workspace
+        sys.path.insert(0, str(ROOT / 'classify-design-figure/scripts'))
+        from search_previews import attach_previews
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, workspace, output = root / 'official', root / 'library', root / 'stage'
+            multi, single = make_library(workspace, DEFAULT_SOURCE)
+            stage_workspace(workspace, source, [])
+            rows = browse_rows(source)
+            for row in rows:
+                cover = source / row['preview']
+                row['preview'] = f"previews/{row['id']}.webp"
+                cover.rename(source / row['preview'])
+                shutil.rmtree(cover.parent)
+            (source / BROWSE[0]).write_text(json.dumps(rows), encoding='utf-8')
+            head, new = 'a' * 40, 'b' * 40
+            hub = Mock()
+            hub.dataset_info.return_value.sha = head
+
+            def tree(repo, path_in_repo, **kwargs):
+                self.assertEqual(repo, DEFAULT_SOURCE)
+                for path in (source / path_in_repo).rglob('*'):
+                    name = path.relative_to(source).as_posix()
+                    if path.is_dir():
+                        yield SimpleNamespace(path=name)
+                    else:
+                        size, _, oid = local_hashes(path)
+                        yield SimpleNamespace(path=name, size=size, blob_id=oid)
+
+            def download(repo, filename, revision, **kwargs):
+                self.assertEqual((repo, revision), (DEFAULT_SOURCE, hub.dataset_info.return_value.sha))
+                self.assertNotIn(filename, [f'bundles/{single}.zip', f'previews/{multi}.webp'])
+                return source / filename
+
+            expected = [f'previews/{single}/001.webp', f'previews/{multi}/001.webp', f'previews/{multi}/002.webp']
+
+            def commit(repo_id, revision, parent_commit, operations, **kwargs):
+                self.assertEqual((repo_id, revision, parent_commit), (DEFAULT_SOURCE, 'main', head))
+                self.assertCountEqual([op.path_in_repo for op in operations],
+                                      [*BROWSE, *expected, *(row['preview'] for row in rows)])
+                for op in operations:
+                    path = source / op.path_in_repo
+                    if isinstance(op, hf.CommitOperationDelete):
+                        path.unlink()
+                    else:
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copyfile(op.path_or_fileobj, path)
+                hub.dataset_info.return_value.sha = new
+                return SimpleNamespace(oid=new)
+
+            hub.list_repo_tree.side_effect = tree
+            hub.create_commit.side_effect = commit
+            with patch.multiple(hf, HfApi=lambda **kwargs: hub, hf_hub_download=download):
+                meta = {'designx_source': {'repo_id': DEFAULT_SOURCE, 'revision': head, 'path': 'catalog.json'}}
+                match = {'skill_path': f'items/poster/{multi}', 'pages': 2}
+                attach_previews(root / 'client', meta, [match])
+                self.assertEqual([Path(p).name for p in match['previews']], ['001.webp', '002.webp'])
+                with self.assertRaisesRegex(ValueError, 'full lowercase'):
+                    migrate('main', output)
+                with self.assertRaisesRegex(ValueError, 'moved'):
+                    migrate(new, output, do_publish=True)
+                conflict = source / f'previews/{multi}'
+                conflict.mkdir()
+                with self.assertRaisesRegex(ValueError, 'already exists'):
+                    migrate(head, output)
+                conflict.rmdir()
+                result = migrate(head, output)
+                hub.create_commit.assert_not_called()
+                self.assertEqual((result['templates'], result['previews']), (2, 3))
+                self.assertEqual((output / expected[0]).read_bytes(), (source / f'previews/{single}.webp').read_bytes())
+                for name, size in zip(expected[1:], [(560, 280), (210, 420)]):
+                    with Image.open(output / name) as image:
+                        self.assertEqual(image.size, size)
+                self.assertEqual(migrate(head, output, do_publish=True)['revision'], new)
+                hub.auth_check.assert_called_with(DEFAULT_SOURCE, repo_type='dataset', write=True)
+                self.assertEqual(browse_rows(output), browse_rows(source))
+                meta['designx_source']['revision'] = new
+                current = {'skill_path': match['skill_path'], 'pages': 2}
+                with patch.object(hf, 'hf_hub_download', side_effect=download) as fetched:
+                    attach_previews(root / 'client', meta, [current])
+                self.assertCountEqual([c.kwargs['filename'] for c in fetched.call_args_list], [BROWSE[0], *expected[1:]])
+                for old, new_page in zip(match['previews'], current['previews'], strict=True):
+                    self.assertEqual(Path(old).read_bytes(), Path(new_page).read_bytes())
+                self.assertEqual(migrate(new, output, do_publish=True)['status'], 'up-to-date')
+                hub.create_commit.assert_called_once()
+
+
+if __name__ == '__main__':
+    if sys.argv[-1] == '--offline':
+        MigrationTest().exercise()
+    else:
+        unittest.main()
