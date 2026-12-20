@@ -56,7 +56,7 @@ Wait before creating folders, downloading or saving settings. Honor an explicit 
 
 ## Recommendation choices
 
-**Show all final recommendations together in one numbered comparison image in chat.** After ranking each round, including a fresh batch, [build the comparison image](../../classify-design-figure/SKILL.md#show-previews-in-chat) from the final choices only. Put one actual preview per template in the grid, in selection order. Display it inline above the matching numbered reasons and selection prompt. Keep the larger candidate sheet private. Individual previews, links or a choice widget alone do not give the user the required side-by-side view.
+**Place each template's own preview image directly above its recommendation reason in chat.** In every round, including fresh batches, [present each final recommendation](../../classify-design-figure/SKILL.md#show-previews-in-chat) in this order. Show its number and name, embed its actual image inline, then explain why it fits. Finish that entry before starting the next. Never combine templates into a collage or group all images above the list.
 
 **End every round with two extra choices** in both the numbered chat list and the choice widget. Use the [localized labels](../../classify-design-figure/references/recommendation-labels.json) for the conversation language when available. Otherwise translate the English labels naturally. Preserve the order. After N templates, append both actions without removing any templates.
 
