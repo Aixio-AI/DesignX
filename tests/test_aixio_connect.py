@@ -13,9 +13,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "aixio-fallback/scr
 import connect
 
 
+MOCK_AUTH_HEADER = "DesignX-test-only-auth-header-8cf4107e"
+
+
 def listing(name="aixio", url=connect.URL, auth="o_auth", enabled=True):
     return json.dumps([{"name": name, "enabled": enabled, "auth_status": auth,
-                        "transport": {"url": url, "http_headers": {"Authorization": "private"}}}])
+                        "transport": {"url": url, "http_headers": {"Authorization": MOCK_AUTH_HEADER}}}])
 
 
 class ConnectTest(unittest.TestCase):
@@ -39,7 +42,7 @@ class ConnectTest(unittest.TestCase):
         result = connect.setup("codex", apply=True)
         self.assertEqual(result["connector"], "configured")
         self.assertEqual(result["verification"], "check_live_tools")
-        self.assertNotIn("private", json.dumps(result))
+        self.assertNotIn(MOCK_AUTH_HEADER, json.dumps(result))
         self.assertEqual(self.cli.call_count, 1)
         self.assertFalse(list(self.home.iterdir()))
 
@@ -93,11 +96,11 @@ class ConnectTest(unittest.TestCase):
         self.assertEqual(connect.setup("cursor")["connector"], "missing")
         self.assertFalse(path.parent.exists())
         path.parent.mkdir()
-        other = {"url": "https://example.org", "headers": {"Authorization": "private"}}
+        other = {"url": "https://example.org", "headers": {"Authorization": MOCK_AUTH_HEADER}}
         path.write_text(json.dumps({"mcpServers": {"other": other}, "custom": 7}), encoding="utf-8")
         result = connect.setup("cursor", apply=True)
         self.assertEqual(result["connector"], "configured")
-        self.assertNotIn("private", json.dumps(result))
+        self.assertNotIn(MOCK_AUTH_HEADER, json.dumps(result))
         data = json.loads(path.read_bytes())
         self.assertEqual(data["custom"], 7)
         self.assertEqual(data["mcpServers"]["other"], other)
