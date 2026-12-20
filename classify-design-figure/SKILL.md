@@ -29,7 +29,7 @@ Follow the [platform selection rules](../skills/designx/SKILL.md#choose-the-data
 
 ## Recommendation choices
 
-Present up to 10 ranked templates. Provide stable numbers, names and IDs, previews when available, and a brief reason for each recommendation. Mark one best recommendation as a proposal.
+**Show the actual preview of every recommended template inline in the chat, including every fresh batch.** Present up to 10 ranked templates. Pair each image with its final number, name, ID and a brief reason. Mark one best recommendation as a proposal.
 
 **Always append both actions after the N displayed templates**, in the numbered list and the choice widget itself, including subsequent rounds. Use the [localized labels](references/recommendation-labels.json) for the user's conversation language. Translate the examples below when a matching translation is unavailable.
 
@@ -46,13 +46,20 @@ Pass the conversation's language tag as `language` in the composer input. Use ea
 
 An explicit selection identifies one template, such as “use option 3,” “use your top recommendation” after the list is displayed, or a specific Template Skill ID or path supplied by the user. A request to generate, an instruction to use DesignX, or a request to recommend the best template does not select one. Require a selection only to use a template or record a choice. When the user has already explicitly named the exact template to use, continue with that template without a new recommendation round.
 
+### Show previews in chat
+
+1. After ranking, match each final template ID or catalog path to its ordered `previews`. Use [Retrieve](#retrieve) to fill gaps from verified `reference_assets`. If `designx_search` or `--no-previews` returned only rankings, obtain the images on a trusted host before presenting the choices.
+2. Embed the actual images in the recommendation reply with the client's inline image feature. For Markdown clients that display local images, use a form like `![Option 1 — Coffee poster](/absolute/path/to/001.webp)`. Substitute the final number, template name and actual accessible path. Check that each file opens. Private image inspection, plain links and text-only pickers cannot replace the visible previews.
+3. For a multi-page template, show all pages in order under one option number. A readable inline contact sheet may group previews. Label every template and page, split long sheets, and include only the final recommendations. Check that the image labels, list and choice widget all use the final ranking before asking for a selection.
+4. If inline display is unavailable, attach the numbered previews when supported. If images or pages still cannot be shown, identify the affected options and explain the limitation. Mark any recommendations based only on metadata as provisional.
+
 ## Recommend again
 
 Keep a cumulative `shown_ids` list for the current brief only. Include every template actually displayed in every prior round, including personalized picks. The composer returns the updated list. If fewer templates were displayed, retain only previously shown IDs and those actually presented. Start fresh for a new brief.
 
 1. Keep the original requirements and incorporate any new feedback. Search the full catalog again, excluding all `shown_ids` **before the result limit**. Pass `shown_ids` to `designx_search`, repeat `--exclude ID` for `dx search` or `search_catalog.py`, or pipe the JSON array to `search_catalog.py --exclude-stdin`. IDs and catalog paths are equivalent.
 2. Build a new comparison batch from unseen candidates. Prefer clearly different compositions and styles within the brief. Inspect previews to avoid near-duplicate variants. Pass the cumulative `shown_ids` into `compose_recommendations.py` before allocating preference slots. Never shuffle old options back in or log the action as a selection.
-3. Show only fresh matches, even if fewer than 10 remain. Renumber from 1 and append both [choices](#recommendation-choices). If no suitable unseen templates remain, say so and offer to adjust the brief or create an original. Do not repeat the old batch, loop automatically, generate or spend credits.
+3. Show only fresh matches, even if fewer than 10 remain. Renumber from 1, [show their previews in chat](#show-previews-in-chat) and append both [choices](#recommendation-choices). If no suitable unseen templates remain, say so and offer to adjust the brief or create an original. Do not repeat the old batch, loop automatically, generate or spend credits.
 
 ## Catalog structure
 
@@ -253,7 +260,7 @@ Resolve a confirmed option against the numbered list for the current brief. If i
    - **Functional fit.** Assess whether the intended audience can find the key information, understand relationships, and take the intended action. Check the relevant tasks in the actual medium, such as recognizing event details on a poster, comparing values on a slide, or locating the primary control in an interface.
 
 4. Rank the comparison batch from the contact sheet and metadata using only the current brief. Put templates that satisfy the requirements first and rank by category and subject fit, functional fit, aesthetic quality, and adaptation effort. Identify full matches and lock up to 6 distinct recommendations before reading any preference summary.
-5. Choose up to 4 additional recommendations from the same comparison batch using the preference workflow below. Fill gaps with the next best verified matches for the brief. Present up to 10 recommendations in ranked order and label the previews with the corresponding numbers. Give each entry's name, path or ID, reason, and recommendation basis. For a near match, identify its gap and required adaptation. Mark the first entry as the **best recommendation** and explain its aesthetic quality and functional fit. If review yields fewer than 10 suitable options, show those options.
+5. Choose up to 4 additional recommendations from the same comparison batch using the preference workflow below. Fill gaps with the next best verified matches for the brief. Present up to 10 recommendations in ranked order and **[show every preview in chat](#show-previews-in-chat)** alongside its numbered entry. Give each entry's name, path or ID, reason, and recommendation basis. For a near match, identify its gap and required adaptation. Mark the first entry as the **best recommendation** and explain its aesthetic quality and functional fit. If review yields fewer than 10 suitable options, show those options.
 6. Append [both extra choices](#recommendation-choices) and wait for the user's response. Only an explicit template selection triggers the preference Skill. If generation was requested with that template, follow [Template-guided image generation](#template-guided-image-generation).
 
 For a multi-page deliverable, judge coverage across the planned pages when choosing one template. Choose each output page's layout from the selected template's `SKILL.en.md`.

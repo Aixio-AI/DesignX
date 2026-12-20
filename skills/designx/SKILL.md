@@ -56,6 +56,8 @@ Wait before creating folders, downloading or saving settings. Honor an explicit 
 
 ## Recommendation choices
 
+**Show every recommended template's actual preview image inline in the chat before asking the user to choose.** Include the images in the same reply as the numbered recommendations, on the first round and every fresh batch. Match each preview to its final choice number. A text list, file paths, links or a choice widget alone are insufficient. Follow the [preview display instructions](../../classify-design-figure/SKILL.md#show-previews-in-chat) for multi-page templates and display limitations.
+
 **End every round with two extra choices** in both the numbered chat list and the choice widget. Use the [localized labels](../../classify-design-figure/references/recommendation-labels.json) for the conversation language when available. Otherwise translate the English labels naturally. Preserve the order. After N templates, append both actions without removing any templates.
 
 - **N + 1 · None of these templates fit. Show more templates** — [recommend a fresh batch](../../classify-design-figure/SKILL.md#recommend-again). Exclude every template already shown across all rounds for this brief. Never start generation or record a template choice for this action.
@@ -103,7 +105,7 @@ Keep `catalog.json`, `search-index.sqlite3` and `operations.json` together in th
 
 ## Retrieve a template before generating
 
-For designs that use templates, follow the selected checkout's [catalog search and template retrieval](../../classify-design-figure/SKILL.md#retrieve). This is the default unless the user [declines references](#generate-directly-from-the-brief). **Search the complete selected catalog and rank by fit regardless of download status.** Reuse verified local files for each candidate and fetch missing files on demand from its recorded source. Review the reference images and present ranked recommendations before the user selects a template for generation.
+For designs that use templates, follow the selected checkout's [catalog search and template retrieval](../../classify-design-figure/SKILL.md#retrieve). This is the default unless the user [declines references](#generate-directly-from-the-brief). **Search the complete selected catalog and rank by fit regardless of download status.** Reuse verified local files for each candidate and fetch missing files on demand from its recorded source. Review the reference images and [show the ranked templates with their previews in chat](#recommendation-choices) before the user selects a template for generation.
 
 **Search for visual sources as well as written information.** When a real company, product, person, or place is the subject of a design, follow [brief research](../../classify-design-figure/SKILL.md#research-the-brief) before recommending templates or rendering. Use targeted image searches or official galleries to find relevant visuals, such as a company logo or product photo. Incorporate verified visuals where they help communicate the brief, and match the layout to their intended role.
 
