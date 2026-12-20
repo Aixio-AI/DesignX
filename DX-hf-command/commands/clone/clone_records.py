@@ -224,26 +224,23 @@ def local_records(directory):
     return result, origin
 
 
-def cached_official_pair(directory, existing, preferred_revision, explicit_revision):
-    entries = [path for path in (directory / '.designx-cache').glob('*')
-               if re.fullmatch(r'[0-9a-f]{40}', path.name)
-               and all((path / name).is_file() for name in OFFICIAL_RECORDS)
-               and (explicit_revision is None or path.name == explicit_revision)]
-    entries.sort(key=lambda path: (path.name == preferred_revision, (path / 'catalog.json').stat().st_mtime),
-                 reverse=True)
-    for path in entries:
-        downloads = {name: path / name for name in OFFICIAL_RECORDS}
-        if any(file.read_bytes() != downloads[name].read_bytes()
-               for name, file in existing.items() if name in downloads):
-            continue
-        try:
-            validate_catalog_index(path)
-        except (OSError, ValueError, sqlite3.Error):
-            continue
-        return {name: file for name, file in downloads.items() if name not in existing}, {
-            'repo_id': DEFAULT_SOURCE, 'revision': path.name, 'path': 'catalog.json',
-        }
-    return None
+def cached_official_pair(directory, existing, revision):
+    # Cache directories contain only a commit ID. An unbound cache may belong
+    # to a different Dataset, even if its catalog and index agree.
+    path = directory / '.designx-cache' / revision
+    downloads = {name: path / name for name in OFFICIAL_RECORDS}
+    if not all(file.is_file() for file in downloads.values()):
+        return None
+    if any(file.read_bytes() != downloads[name].read_bytes()
+           for name, file in existing.items() if name in downloads):
+        return None
+    try:
+        validate_catalog_index(path)
+    except (OSError, ValueError, sqlite3.Error):
+        return None
+    return {name: file for name, file in downloads.items() if name not in existing}, {
+        'repo_id': DEFAULT_SOURCE, 'revision': revision, 'path': 'catalog.json',
+    }
 
 
 def select_records(directory, source, existing, origin):
@@ -266,25 +263,18 @@ def select_records(directory, source, existing, origin):
     if origin and (default or revision in (None, origin['revision'])):
         if pair_present and is_official(origin['repo_id']):
             return {}, origin, False
-        # Existing root records anchor partial recovery to the same source revision.
-        if existing or not default:
-            repo = origin['repo_id']
-            revision = origin['revision']
-            catalog_path = origin['path']
+        # Recover missing records only from the saved Dataset and revision.
+        repo, revision, catalog_path = origin['repo_id'], origin['revision'], origin['path']
 
-    if is_official(repo) and catalog_path == 'catalog.json' and (
-        revision is None or re.fullmatch(r'[0-9a-f]{40}', revision)
-    ):
-        cached = cached_official_pair(directory, existing, (origin or {}).get('revision'), revision)
+    if is_official(repo) and catalog_path == 'catalog.json' and revision and re.fullmatch(r'[0-9a-f]{40}', revision):
+        cached = cached_official_pair(directory, existing, revision)
         if cached is not None:
             downloads, pinned = cached
             return downloads, pinned, False
 
-    if origin and default and not existing:
-        repo, revision, catalog_path = origin['repo_id'], origin['revision'], origin['path']
     if pair_present and 'operations.json' not in existing and is_official(repo) and origin is None:
         raise ValueError('Cannot initialize operations.json without a verified source for the existing catalog. '
-                         'Provide its matching pinned catalog and search index in the legacy cache.')
+                         'Provide the matching cached pair and its pinned Dataset URL with --source.')
     if revision is not None:
         prefix = catalog_path.removesuffix('catalog.json').rstrip('/')
         source = f'{HUB}/datasets/{repo}/tree/{quote(revision, safe="")}' + (f'/{quote(prefix)}' if prefix else '')

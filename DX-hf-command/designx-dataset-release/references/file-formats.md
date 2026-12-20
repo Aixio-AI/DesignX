@@ -178,7 +178,7 @@ The Hub Dataset card is Markdown with YAML frontmatter. A standard bundle root h
 - `items/<type-slug>/<template_id>/` is the unpacked archive with the same layout as the ZIP member paths. Local catalog and operation records use these logical paths.
 - `.designx/access.json` is an object with `mode` set to `local` or `on-demand`. `.designx/assets/` is the Hugging Face cache for an author workspace.
 - `.designx/huggingface/repo.json`, when the author chooses to remember the destination, contains a `repo_id` string and an optional `repo_path` for a subfolder. Authentication belongs to the Hugging Face CLI session.
-- `.designx-cache/<full-commit>/` holds bundles and extracted inherited templates for that exact revision. Existing catalog and index pairs in an older cache can seed missing workspace records after verification.
+- `.designx-cache/<full-commit>/` holds bundles and extracted inherited templates for that exact revision. A cached catalog and index can seed missing workspace records after verification against a revision pinned by the workspace or an explicit Dataset URL.
 - `.designx-state/preferences.sqlite3` stores confirmed template choices in the local SQLite table `designx_preference_choices` with `event_id`, `type_key`, `scenario_key`, `purpose_key`, `template_path`, `traits_json`, and `recorded_at`. Keep local preferences and caches out of the Dataset. [DesignX storage paths](../../../README.md#where-designx-stores-data)
 
 ## Formal Release Files

@@ -27,6 +27,7 @@ class MigrationTest(unittest.TestCase):
         from test_preview_package import make_library
         sys.path.insert(0, str(ROOT / 'DX-hf-command/designx-dataset-release/scripts'))
         from migrate_previews import BROWSE, DEFAULT_SOURCE, browse_rows, local_hashes, migrate
+        from clone.clone_records import OFFICIAL_RECORDS, clone_records
         from push.stage_workspace import stage_workspace
         sys.path.insert(0, str(ROOT / 'classify-design-figure/scripts'))
         from search_previews import attach_previews
@@ -81,6 +82,20 @@ class MigrationTest(unittest.TestCase):
             hub.list_repo_tree.side_effect = tree
             hub.create_commit.side_effect = commit
             with patch.multiple(hf, HfApi=lambda **kwargs: hub, hf_hub_download=download):
+                # An old cache has a commit ID but no Dataset ID. Only reuse it with a matching pin.
+                client = root / 'clone'
+                cache = client / '.designx-cache' / ('c' * 40)
+                cache.mkdir(parents=True)
+                for name in OFFICIAL_RECORDS:
+                    shutil.copyfile(source / name, cache / name)
+                self.assertEqual(clone_records(client)['source'], {
+                    'repo_id': 'AIXIO/DesignX', 'revision': head, 'path': 'catalog.json',
+                })
+                cache.rename(cache.with_name(head))
+                (client / 'catalog.json').unlink()
+                with patch.object(hf, 'hf_hub_download', side_effect=AssertionError('Expected cached catalog')):
+                    self.assertEqual(clone_records(client)['created'], ['catalog.json'])
+
                 meta = {'designx_source': {'repo_id': DEFAULT_SOURCE, 'revision': head, 'path': 'catalog.json'}}
                 match = {'skill_path': f'items/poster/{multi}', 'pages': 2}
                 attach_previews(root / 'client', meta, [match])
