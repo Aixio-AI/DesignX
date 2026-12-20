@@ -3,7 +3,7 @@
 ## Source and Catalog
 
 1. Keep `catalog.json`, `search-index.sqlite3`, and `operations.json` at the selected workspace root. The default workspace is the DesignX checkout. Reuse valid existing records for local maintenance and publication. With all three valid records, proceed through [dx push](../../commands/push/SKILL.md) for an authorized personal publication.
-2. When establishing a new workspace or following a requested upstream sync, use the author's supplied source. Use [xiabs/DesignX](https://huggingface.co/datasets/xiabs/DesignX) as the default upstream reference. Use [dx clone](../../commands/clone/SKILL.md) for initialization from a Dataset, preferring a verified local copy before downloading missing records and creating the empty author log for a new official seed. Accept an explicit catalog file when the user supplies one.
+2. When establishing a new workspace or following a requested upstream sync, use the author's supplied source. Use [AIXIO/DesignX](https://huggingface.co/datasets/AIXIO/DesignX) as the default upstream reference. Use [dx clone](../../commands/clone/SKILL.md) for initialization from a Dataset, preferring a verified local copy before downloading missing records and creating the empty author log for a new official seed. Accept an explicit catalog file when the user supplies one.
 3. Keep the recorded source repository, catalog path, and full commit SHA for inherited records. Fetch a specific template asset from its recorded path and revision when the requested task requires it.
 
 For a requested single-catalog read from Hugging Face, resolve the branch or tag to its commit SHA and fetch the selected path with `hf_hub_download(repo_id, filename=catalog_path, repo_type="dataset", revision=sha)`. If the record is unavailable, report the exact file and revision. [Fixed-revision downloads](https://huggingface.co/docs/huggingface_hub/en/guides/download#from-specific-version)
@@ -48,7 +48,7 @@ The helper uses the current UTC time for one applied batch. Pass `--at` with the
 
 ## Publishing a Release
 
-For a migration of legacy covers in the official Dataset, run `python DX-hf-command/designx-dataset-release/scripts/migrate_previews.py --revision "FULL_SHA" --output "STAGING"` from the checkout. The default run only stages the numbered WebPs and three browse indexes. After authorization for the official migration, repeat with `--publish` to replace the corresponding flat covers in a single guarded commit on `xiabs/DesignX` main. The script verifies the committed paths and hashes. The catalog, SQLite search index and ZIPs remain unchanged.
+For a migration of legacy covers in the official Dataset, run `python DX-hf-command/designx-dataset-release/scripts/migrate_previews.py --revision "FULL_SHA" --output "STAGING"` from the checkout. The default run only stages the numbered WebPs and three browse indexes. After authorization for the official migration, repeat with `--publish` to replace the corresponding flat covers in a single guarded commit on `AIXIO/DesignX` main. The script verifies the committed paths and hashes. The catalog, SQLite search index and ZIPs remain unchanged.
 
 For an authorized personal publication, use `dx push` with the existing author workspace. Publish the archived author templates and changed catalog, indexes, and operation document together, using the same relative paths. Preserve links to inherited assets in their original Dataset. Use a guarded commit based on the expected destination HEAD. If it moved, inspect the new state and replay the approved edits without replacing unrelated changes. [Release files](file-formats.md) · [Hugging Face commit API](https://huggingface.co/docs/huggingface_hub/en/package_reference/hf_api#huggingface_hub.HfApi.create_commit)
 
@@ -58,7 +58,7 @@ Existing release workflows can also store a tag and `.designx/latest.json` point
 
 ## Discussion Submissions
 
-When asked to submit, post the pinned personal Dataset root URL and eligible template IDs to [DesignX Discussions](https://huggingface.co/datasets/xiabs/DesignX/discussions). The reviewer follows that link to the author's operation document, verifies the listed IDs at that revision, and presents only those changes for selection. The maintainer publishes verified, approved content to the official Dataset and records the applied updates in the private review store. [Template proposal review](template-proposals.md)
+When asked to submit, post the pinned personal Dataset root URL and eligible template IDs to [DesignX Discussions](https://huggingface.co/datasets/AIXIO/DesignX/discussions). The reviewer follows that link to the author's operation document, verifies the listed IDs at that revision, and presents only those changes for selection. The maintainer publishes verified, approved content to the official Dataset and records the applied updates in the private review store. [Template proposal review](template-proposals.md)
 
 ## Reading and Syncing Releases
 

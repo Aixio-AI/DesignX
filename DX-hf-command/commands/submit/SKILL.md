@@ -34,6 +34,6 @@ https://huggingface.co/datasets/<owner>/DesignX-dev/tree/<full-commit-sha>
 - tpl-abcdef0123456789abcd
 ```
 
-Check open and closed [DesignX Discussions](https://huggingface.co/datasets/xiabs/DesignX/discussions) by the same contributor with `HfApi.get_repo_discussions` and `get_discussion_details`. Reuse a thread only when the pinned root URL and the set of listed IDs both match. Otherwise use `HfApi.create_discussion` on `xiabs/DesignX` with a short title and the complete post above as the description. Use `repo_type="dataset"` throughout.
+Check open and closed [DesignX Discussions](https://huggingface.co/datasets/AIXIO/DesignX/discussions) by the same contributor with `HfApi.get_repo_discussions` and `get_discussion_details`. Reuse a thread only when the pinned root URL and the set of listed IDs both match. Otherwise use `HfApi.create_discussion` on `AIXIO/DesignX` with a short title and the complete post above as the description. Use `repo_type="dataset"` throughout.
 
 Read back the author, URL and IDs. If creation times out, repeat the lookup before retrying. Return the verified revision and Discussion links. The maintainer handles review and closure through the [merge Skill](../merge/SKILL.md).

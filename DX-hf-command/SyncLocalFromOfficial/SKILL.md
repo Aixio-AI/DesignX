@@ -7,7 +7,7 @@ description: Handle template updates in any language (更新模板库, テンプ
 
 For every reply, use the user's requested reply language or their current [conversation language](../../skills/designx/SKILL.md#conversation-language). Localize the preview, approval options, conflicts and outcome. Preserve the actual workspace, Dataset ID and revisions. Follow the [host capabilities](../../skills/designx/SKILL.md#host-capabilities) for execution and approvals.
 
-Use this workflow for [xiabs/DesignX](https://huggingface.co/datasets/xiabs/DesignX) template updates, either directly or as part of a combined update. Run commands from the selected DesignX checkout. Use its Python environment (`.venv/Scripts/python.exe` on Windows, `.venv/bin/python` on macOS/Linux). Default the template workspace to this checkout unless the user supplies another path.
+Use this workflow for [AIXIO/DesignX](https://huggingface.co/datasets/AIXIO/DesignX) template updates, either directly or as part of a combined update. Run commands from the selected DesignX checkout. Use its Python environment (`.venv/Scripts/python.exe` on Windows, `.venv/bin/python` on macOS/Linux). Default the template workspace to this checkout unless the user supplies another path.
 
 ## Preview and confirm
 

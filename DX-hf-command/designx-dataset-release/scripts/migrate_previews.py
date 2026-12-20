@@ -133,7 +133,7 @@ def migrate(revision, output, *, do_publish=False):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--revision', required=True, help='Pinned xiabs/DesignX commit SHA')
+    parser.add_argument('--revision', required=True, help=f'Pinned {DEFAULT_SOURCE} commit SHA')
     parser.add_argument('--output', type=Path, required=True, help='Local staging directory')
     parser.add_argument('--publish', action='store_true', help='Replace migrated flat covers on official main')
     args = parser.parse_args()

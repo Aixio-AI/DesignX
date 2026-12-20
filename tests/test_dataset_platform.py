@@ -27,6 +27,10 @@ class RoutingTest(unittest.TestCase):
                 command, args = route(['clone'], root)
             self.assertEqual(command, root / 'DX-hf-command/commands/dx')
             self.assertEqual(args, ['clone'])
+            for repo in ('AIXIO/DesignX', 'aixio/designx'):
+                self.assertEqual(route(['clone', '--source', repo], root)[0], command)
+                with self.assertRaises(ValueError):
+                    route(['--platform', 'ms', 'clone', '--source', repo], root)
             url = 'https://www.modelscope.cn/datasets/xiabin/DesignX'
             ms = root / 'DX-ms-command/commands/dx'
             self.assertEqual(route(['clone', '--source', url], root)[0], ms)
@@ -43,7 +47,7 @@ class RoutingTest(unittest.TestCase):
             state = root / '.designx'
             state.mkdir()
             marker = state / 'catalog-source.json'
-            marker.write_text('{"repo_id":"xiabs/DesignX"}', encoding='utf-8')
+            marker.write_text('{"repo_id":"AIXIO/DesignX"}', encoding='utf-8')
             with self.assertRaises(ValueError):
                 route(['--platform', 'ms', 'sync-local'], root)
             marker.write_text('{"repo_id":"xiabin/DesignX","platform":"ms"}', encoding='utf-8')

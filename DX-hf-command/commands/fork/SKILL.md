@@ -13,7 +13,7 @@ Use the user's Hugging Face CLI session on the host running DesignX. If sign-in 
 
 From the DesignX root, run `python dx --platform hf fork`. The default public Dataset is `<logged-in-user>/DesignX-dev`. If the user supplies another name, use `python dx --platform hf fork --name <dataset-name>` under the same account.
 
-The command copies the exact bytes of `catalog.json` and `search-index.sqlite3` from a single commit on `xiabs/DesignX`’s `main` into the Dataset root. It initializes a personal `operations.json` with an empty operations array and that official commit as its base. Template images, previews, and bundles stay upstream.
+The command copies the exact bytes of `catalog.json` and `search-index.sqlite3` from a single commit on `AIXIO/DesignX`’s `main` into the Dataset root. It initializes a personal `operations.json` with an empty operations array and that official commit as its base. Template images, previews, and bundles stay upstream.
 
 If the destination already contains different records, preserve them and report the conflict. Use the command result to give the user the destination Dataset URL and the official source revision.
 

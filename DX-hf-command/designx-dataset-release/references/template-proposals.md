@@ -1,6 +1,6 @@
 # Review DesignX template submissions
 
-An author maintains their own catalog and operation document. If they choose to offer changes to DesignX, they submit the pinned personal Dataset root URL and eligible template IDs to the [DesignX Discussions](https://huggingface.co/datasets/xiabs/DesignX/discussions). The maintainer reads the author's records and selects changes for a separate official release of `xiabs/DesignX`.
+An author maintains their own catalog and operation document. If they choose to offer changes to DesignX, they submit the pinned personal Dataset root URL and eligible template IDs to the [DesignX Discussions](https://huggingface.co/datasets/AIXIO/DesignX/discussions). The maintainer reads the author's records and selects changes for a separate official release of `AIXIO/DesignX`.
 
 For `dx merge` on the official bundle Dataset, follow the [merge Skill](../../commands/merge/SKILL.md) for maintainer approval and source metadata.
 

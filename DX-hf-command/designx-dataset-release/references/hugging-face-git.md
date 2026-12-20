@@ -2,7 +2,7 @@
 
 Use this workflow when the user asks to clone, pull, commit, or push a DesignX Dataset with Git. The GitHub checkout supplies the Skills and scripts. Run Dataset Git commands in a dedicated Hugging Face checkout whose `origin` is `https://huggingface.co/datasets/<account>/<dataset>` or the Hugging Face SSH equivalent. The GitHub checkout's ignore rules are for local data in the code repository. Preserve the Dataset's own `.gitignore` and `.gitattributes`. [Hugging Face Git repositories](https://huggingface.co/docs/hub/en/repositories-getting-started)
 
-Use the confirmed author Dataset for author edits. Writing to `xiabs/DesignX` follows the maintainer's approved selection and merge workflow. [Author submission](../../commands/submit/SKILL.md) · [Official merge](../../commands/merge/SKILL.md#apply-an-authorized-merge)
+Use the confirmed author Dataset for author edits. Writing to `AIXIO/DesignX` follows the maintainer's approved selection and merge workflow. [Author submission](../../commands/submit/SKILL.md) · [Official merge](../../commands/merge/SKILL.md#apply-an-authorized-merge)
 
 ## Clone or pull the Dataset
 

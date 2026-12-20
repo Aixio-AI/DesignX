@@ -6,11 +6,11 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from portable_files import checked_child
-from first_use import automatic_platform
+from first_use import HF_DATASET, automatic_platform
 
 
 COMMANDS = {"hf": "DX-hf-command", "ms": "DX-ms-command"}
-OFFICIAL = {"xiabs/designx": "hf", "xiabin/designx": "ms"}
+OFFICIAL = {HF_DATASET.casefold(): "hf", "xiabin/designx": "ms"}
 
 
 def source_platform(source):

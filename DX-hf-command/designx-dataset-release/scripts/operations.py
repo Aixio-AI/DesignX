@@ -6,11 +6,13 @@ import re
 import tempfile
 import uuid
 
+from fetch_catalog import DEFAULT_SOURCE, HUB
 from iteration import is_relative_path
 
 
 MERGE_TIME = r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])'
 REPO_ID = r'[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*'
+DISCUSSION = re.escape(f'{HUB}/datasets/{DEFAULT_SOURCE}/discussions/') + r'[1-9][0-9]*'
 TEMPLATE_ID = r'tpl-[0-9a-f]{20}'
 EVENT_ID = r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
 
@@ -72,7 +74,7 @@ def validate_entry(entry, index, official):
             or not matches(source.get('revision'), r'[0-9a-f]{40}')
             or not is_relative_path(source.get('operations_path'))):
         raise ValueError(f'{label}: source must identify the pinned author repository, revision, and operations_path')
-    if not matches(entry.get('discussion_url'), r'https://huggingface\.co/datasets/xiabs/DesignX/discussions/[1-9][0-9]*'):
+    if not matches(entry.get('discussion_url'), DISCUSSION):
         raise ValueError(f'{label}: expected a DesignX Discussion URL')
     if 'applied_commit' in entry:
         raise ValueError(f'{label}: the commit that will contain this operation does not exist yet')

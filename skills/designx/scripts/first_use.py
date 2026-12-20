@@ -15,8 +15,9 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from install import lock_installation, write_atomic
 
 
+HF_DATASET = "AIXIO/DesignX"
 PUBLIC = {
-    "hf": "https://huggingface.co/datasets/xiabs/DesignX/resolve/main/",
+    "hf": f"https://huggingface.co/datasets/{HF_DATASET}/resolve/main/",
     "ms": "https://www.modelscope.cn/datasets/xiabin/DesignX/resolve/master/",
 }
 SAMPLE = 256

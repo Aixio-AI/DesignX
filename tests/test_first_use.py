@@ -40,7 +40,7 @@ class FirstUseTest(unittest.TestCase):
         self.assertIn("venv_python", info)
         route(["clone", "--help"], self.library)
         route(["--platform", "ms", "clone"], self.library)
-        route(["clone", "--source", "https://huggingface.co/datasets/xiabs/DesignX"], self.library)
+        route(["clone", "--source", "https://huggingface.co/datasets/AIXIO/DesignX"], self.library)
         with self.assertRaisesRegex(ValueError, "--platform"):
             route(["push"], self.library)
         self.assertFalse(self.cache.parent.exists())
@@ -64,8 +64,10 @@ class FirstUseTest(unittest.TestCase):
         self.assertEqual(first["selection"], "detected")
         self.assertEqual(first["platform"], "hf")
         self.assertEqual(platform_decision(self.library, detect=True)["selection"], "cached")
-        self.assertEqual(len(reads), 2)
-        self.assertTrue(all(url.startswith(first_use.PUBLIC["hf"]) for url in reads))
+        self.assertEqual(reads, [
+            "https://huggingface.co/datasets/AIXIO/DesignX/resolve/main/catalog.json",
+            "https://huggingface.co/datasets/AIXIO/DesignX/resolve/main/search-index.sqlite3",
+        ])
         self.assertEqual(set(json.loads(self.cache.read_bytes())), {"os", "architecture", "platform", "checked_at"})
         self.assertFalse(self.library.exists())
         self.assertFalse((self.home / ".designx/config.json").exists())
@@ -100,7 +102,7 @@ class FirstUseTest(unittest.TestCase):
             self.assertEqual(platform_decision(self.library)["platform"], "ms")
             markers = self.home / "existing/.designx"
             markers.mkdir(parents=True)
-            (markers / "catalog-source.json").write_text('{"repo_id":"xiabs/DesignX"}', encoding="utf-8-sig")
+            (markers / "catalog-source.json").write_text('{"repo_id":"AIXIO/DesignX"}', encoding="utf-8-sig")
             bound = platform_decision(markers.parent, refresh=True)
             self.assertEqual(bound, {"platform": "hf", "selection": "workspace"})
             self.assertEqual(platform_decision(self.library, refresh=True)["platform"], "hf")

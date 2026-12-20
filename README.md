@@ -77,7 +77,7 @@ The first successful choice is saved in `~/.designx/environment.json` with the o
 
 | Platform | Official Dataset | Branch | Command guide | Authentication for writes |
 |---|---|---|---|---|
-| `hf` | [xiabs/DesignX](https://huggingface.co/datasets/xiabs/DesignX) | `main` | [Hugging Face](DX-hf-command/commands/SKILL.md) | `hf auth login` |
+| `hf` | [AIXIO/DesignX](https://huggingface.co/datasets/AIXIO/DesignX) | `main` | [Hugging Face](DX-hf-command/commands/SKILL.md) | `hf auth login` |
 | `ms` | [xiabin/DesignX](https://www.modelscope.cn/datasets/xiabin/DesignX) | `master` | [ModelScope / 魔搭](DX-ms-command/commands/SKILL.md) | `ms-hub login --endpoint https://www.modelscope.cn` |
 
 Use Python 3.11+ and Git. The following commands work in a Python environment on Windows, macOS and Linux. For a ModelScope workspace, run these from the DesignX root.
@@ -149,7 +149,7 @@ The links below describe Hugging Face. For ModelScope use the [corresponding com
 - **`pull`**. Run `./dx pull` to merge the three personal Dataset records into your workspace. Shared events adopt the remote record, including its operation time and recorded first publication time. [Pull Skill](DX-hf-command/commands/pull/SKILL.md)
 - **`push`**. Send `dx push` in chat to publish new or revised template ZIPs, WebP previews, browse indexes, and the library records to your personal Dataset. The command returns a pinned version you can share. [Push Skill](DX-hf-command/commands/push/SKILL.md)
 - **`submit`**. Send `dx submit` in chat to submit all eligible new templates together. The agent links a fixed revision of your personal Dataset root and lists the template IDs for review. It reuses the published files without creating a submission folder. [Submit Skill](DX-hf-command/commands/submit/SKILL.md)
-- **`merge`**. As a maintainer, send `dx merge <Discussion URL>` or ask to review the Discussion in chat. For example, send `审核一下 <Discussion URL>`. `dx review` is an alias. Select the templates on the private checklist, wait for it to save, and confirm that you want to continue in your own language. This confirmation authorizes DesignX to validate the accepted templates, repair their classification or `SKILL.en.md` when needed, and publish the templates that pass to `main` in `xiabs/DesignX`. DesignX records the decisions and verified updates in the private review Dataset. [Merge Skill](DX-hf-command/commands/merge/SKILL.md) · [DesignX Discussions](https://huggingface.co/datasets/xiabs/DesignX/discussions)
+- **`merge`**. As a maintainer, send `dx merge <Discussion URL>` or ask to review the Discussion in chat. For example, send `审核一下 <Discussion URL>`. `dx review` is an alias. Select the templates on the private checklist, wait for it to save, and confirm that you want to continue in your own language. This confirmation authorizes DesignX to validate the accepted templates, repair their classification or `SKILL.en.md` when needed, and publish the templates that pass to `main` in `AIXIO/DesignX`. DesignX records the decisions and verified updates in the private review Dataset. [Merge Skill](DX-hf-command/commands/merge/SKILL.md) · [DesignX Discussions](https://huggingface.co/datasets/AIXIO/DesignX/discussions)
 - **`SyncLocalFromOfficial`**. Ask to bring official updates into your workspace and any existing personal `DesignX-dev`. It syncs the catalog and search index, preserves author changes, and merges matching template IDs into one entry. [Skill instructions](DX-hf-command/SyncLocalFromOfficial/SKILL.md)
 - **`SyncForkFromLocal`**. Use for an author request spanning these steps, such as `给我合并到主线上 <DesignX checkout path>`. It routes personal synchronization and publication through to official review. [Skill instructions](DX-hf-command/SyncForkFromLocal/SKILL.md)
 - **`designx-dataset-release`**. Use when you want to initialize, maintain, or publish an author library. It reuses existing workspace records and loads a source catalog for a library that needs initialization. [Skill instructions](DX-hf-command/designx-dataset-release/SKILL.md)
@@ -195,9 +195,9 @@ Run `./dx sync-local` to merge official catalog and index updates into the local
 
 Search results include a page count in `pages` when known and ordered local image paths in `previews` when available. Each published template has its own folder starting at `previews/<template-id>/001.webp`. Search reuses verified local previews and fetches missing pages on demand. Older multi-image releases may need a one-time ZIP download to generate all pages. If retrieval fails, the match stays in the ranking with a `preview_error`.
 
-Use `dx clone` to initialize missing library records and `dx sync-local` to request updated official data. [Retrieval instructions](classify-design-figure/SKILL.md#retrieve) · [DesignX Dataset](https://huggingface.co/datasets/xiabs/DesignX)
+Use `dx clone` to initialize missing library records and `dx sync-local` to request updated official data. [Retrieval instructions](classify-design-figure/SKILL.md#retrieve) · [DesignX Dataset](https://huggingface.co/datasets/AIXIO/DesignX)
 
-To clone the official `xiabs/DesignX` records, run `./dx clone` from the DesignX root. To copy the three records from your own Hugging Face Dataset to the same destination, use `--source`. The ModelScope equivalent is `python dx --platform ms clone --source https://www.modelscope.cn/datasets/YOUR-ACCOUNT/YOUR-DATASET`.
+To clone the official `AIXIO/DesignX` records, run `./dx clone` from the DesignX root. To copy the three records from your own Hugging Face Dataset to the same destination, use `--source`. The ModelScope equivalent is `python dx --platform ms clone --source https://www.modelscope.cn/datasets/YOUR-ACCOUNT/YOUR-DATASET`.
 
 ```bash
 python -m pip install huggingface_hub

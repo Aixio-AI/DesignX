@@ -14,10 +14,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from clone.clone_records import catalog_paths
 from portable_files import sqlite_read_uri
 from iteration import is_relative_path, read_object, require
-from operations import REPO_ID, TEMPLATE_ID, matches, operation_time, validate_event_id
+from operations import DISCUSSION, REPO_ID, TEMPLATE_ID, matches, operation_time, validate_event_id
 
 
-DISCUSSION = r'https://huggingface\.co/datasets/xiabs/DesignX/discussions/[1-9][0-9]*'
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS review_decisions (
     reviewer TEXT NOT NULL COLLATE NOCASE,

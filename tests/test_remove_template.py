@@ -38,7 +38,7 @@ class RemoveTemplate(unittest.TestCase):
         self.asset.write_bytes(b"original asset")
         self.catalog.write_bytes(json.dumps(catalog(TARGET, NEIGHBOR)).encode())
         self.history = {
-            "base": {"repo_id": "xiabs/DesignX", "revision": "a" * 40, "catalog_path": "catalog.json"},
+            "base": {"repo_id": "AIXIO/DesignX", "revision": "a" * 40, "catalog_path": "catalog.json"},
             "operations": [{"op": "add", "item_id": ITEM, "path": TARGET, "round": 1,
                             "event_id": "00000000-0000-4000-8000-000000000001",
                             "timestamp": "2026-01-01T00:00:00Z"}],
@@ -117,7 +117,7 @@ class RemoveTemplate(unittest.TestCase):
     def test_only_removed_id_loses_its_source(self):
         data = catalog(TARGET, NEIGHBOR)
         other = NEIGHBOR.rsplit("/", 1)[1]
-        source = {"repo_id": "xiabs/DesignX", "revision": "a" * 40, "path": "catalog.json"}
+        source = {"repo_id": "AIXIO/DesignX", "revision": "a" * 40, "path": "catalog.json"}
         data["_meta"]["designx_source"] = dict(source, revision="b" * 40)
         data["_meta"]["designx_item_sources"] = {ITEM: source, other: source}
         self.write_catalog(data)

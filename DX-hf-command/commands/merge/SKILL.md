@@ -1,15 +1,15 @@
 ---
 name: merge
-description: Handle DesignX submission reviews and merges from xiabs/DesignX Discussions. Collect maintainer choices on the private image checklist, then validate and publish every accepted template to xiabs/DesignX main.
+description: Handle DesignX submission reviews and merges from AIXIO/DesignX Discussions. Collect maintainer choices on the private image checklist, then validate and publish every accepted template to AIXIO/DesignX main.
 ---
 
 # dx merge
 
 For every reply, use the user's requested reply language or their current [conversation language](../../../skills/designx/SKILL.md#conversation-language). Explain the review controls in that language and include the exact button labels when needed. Follow the [host capabilities](../../../skills/designx/SKILL.md#host-capabilities) for execution and approvals.
 
-Use one workflow for every maintainer request to review or merge a submission from [DesignX Discussions](https://huggingface.co/datasets/xiabs/DesignX/discussions). Natural-language requests such as “审核一下” with a Discussion link, `dx merge`, and the legacy `dx review` alias all start this workflow. Identify the submission by its Discussion URL or number, or use the Discussion already under review. Resolve the DesignX checkout root as the directory containing `DX-hf-command/`. Work from read-only inputs and use a separate review directory for each pinned submission.
+Use one workflow for every maintainer request to review or merge a submission from [DesignX Discussions](https://huggingface.co/datasets/AIXIO/DesignX/discussions). Natural-language requests such as “审核一下” with a Discussion link, `dx merge`, and the legacy `dx review` alias all start this workflow. Identify the submission by its Discussion URL or number, or use the Discussion already under review. Resolve the DesignX checkout root as the directory containing `DX-hf-command/`. Work from read-only inputs and use a separate review directory for each pinned submission.
 
-**Maintainer acceptance authorizes publication to `xiabs/DesignX` on `main`.** After the maintainer confirms the saved choices or explicitly accepts templates in chat, record the decisions, complete technical validation and repairs, and merge every accepted template that passes. Finish the workflow by verifying the official commit and its matching private ledger records. Keep accepted items with unresolved technical blockers pending and report the specific blocker.
+**Maintainer acceptance authorizes publication to `AIXIO/DesignX` on `main`.** After the maintainer confirms the saved choices or explicitly accepts templates in chat, record the decisions, complete technical validation and repairs, and merge every accepted template that passes. Finish the workflow by verifying the official commit and its matching private ledger records. Keep accepted items with unresolved technical blockers pending and report the specific blocker.
 
 ## Prepare the review
 
@@ -24,13 +24,13 @@ For historical URL-only posts, keep the original pinned folder or root readable 
 
 Use the maintainer’s Hugging Face CLI session to access the private Dataset. If sign-in is needed, follow the [Hugging Face access-token login](../SKILL.md#sign-in-to-hugging-face).
 
-Use `<reviewer-account>/DesignX-Review` as the default private Hugging Face Dataset for reviews of `xiabs/DesignX` Discussions. Resolve `<reviewer-account>` from the authenticated maintenance account with `HfApi.whoami()["name"]`. Use a private Dataset explicitly designated by the maintainer when supplied, including a previously configured `repo_id` in `DESIGNX_ROOT/.designx-state/review-store.json`. Create the default Dataset as private if it is missing and the authenticated reviewer has permission. Before reading or writing the ledger, verify that the Dataset is private and its access is limited to authorized maintainers. Store maintainer decisions and verified official updates together in `reviews/review-decisions.sqlite3`. Follow the [standard private ledger layout and schema](../../designx-dataset-release/references/file-formats.md#designx-review-private-ledger). Keep gallery files, exported selections, and merge staging in the local review directory. [Hugging Face repository visibility](https://huggingface.co/docs/hub/en/repositories-settings#repository-visibility)
+Use `<reviewer-account>/DesignX-Review` as the default private Hugging Face Dataset for reviews of `AIXIO/DesignX` Discussions. Resolve `<reviewer-account>` from the authenticated maintenance account with `HfApi.whoami()["name"]`. Use a private Dataset explicitly designated by the maintainer when supplied, including a previously configured `repo_id` in `DESIGNX_ROOT/.designx-state/review-store.json`. Create the default Dataset as private if it is missing and the authenticated reviewer has permission. Before reading or writing the ledger, verify that the Dataset is private and its access is limited to authorized maintainers. Store maintainer decisions and verified official updates together in `reviews/review-decisions.sqlite3`. Follow the [standard private ledger layout and schema](../../designx-dataset-release/references/file-formats.md#designx-review-private-ledger). Keep gallery files, exported selections, and merge staging in the local review directory. [Hugging Face repository visibility](https://huggingface.co/docs/hub/en/repositories-settings#repository-visibility)
 
 Load the private ledger at a pinned revision before filtering. Use `DESIGNX_ROOT/.designx-state/review-decisions.sqlite3` as the maintainer-only working copy. The `review_decisions` table stores completed approvals and rejections. The `official_updates` table stores verified applied templates. Join to `official_update_batches` on `applied_commit` for their batch and effective UTC time. Treat an accessible private Dataset with no database file as a new ledger. If the Dataset or its existing database cannot be verified, report that the previous decisions could not be checked and pause the shortlist.
 
 ## Review history
 
-Read the public catalog and browse inventory from the same current pinned `xiabs/DesignX` `main` revision. Write only the eligible add-operation IDs in the verified review scope to `candidate_ids.json` as a JSON array in operation order, with each ID listed once. Filter the IDs using the pinned catalog and the latest verified private ledger for the signed-in maintainer.
+Read the public catalog and browse inventory from the same current pinned `AIXIO/DesignX` `main` revision. Write only the eligible add-operation IDs in the verified review scope to `candidate_ids.json` as a JSON array in operation order, with each ID listed once. Filter the IDs using the pinned catalog and the latest verified private ledger for the signed-in maintainer.
 
 ```text
 python "DX-hf-command/commands/merge/scripts/review_decisions.py" --database "REVIEW_DB" filter --reviewer "REVIEWER_ACCOUNT" --catalog "OFFICIAL_CATALOG" --candidates "CANDIDATE_IDS"
@@ -50,7 +50,7 @@ Create `manifest.json` in the review directory with this structure:
 
 ```json
 {
-  "discussion_url": "https://huggingface.co/datasets/xiabs/DesignX/discussions/1",
+  "discussion_url": "https://huggingface.co/datasets/AIXIO/DesignX/discussions/1",
   "source_revision": "0123456789abcdef0123456789abcdef01234567",
   "templates": [
     {
@@ -73,7 +73,7 @@ If the maintainer can reach this machine’s loopback address, start the gallery
 python "DX-hf-command/commands/merge/scripts/review_gallery.py" "REVIEW_DIR/manifest.json"
 ```
 
-Run the gallery on the maintainer’s machine and share its returned loopback `url` as the primary link in the first reply that presents the gallery. Keep the manifest path for this chat's active review. The page saves changes locally and restores them on reload. In the language the maintainer is using, explain that accepted templates will be published to `xiabs/DesignX` `main` after technical validation. Ask them to finish selecting, wait for the page to report the save, and reply with the equivalent of “continue” in the chat.
+Run the gallery on the maintainer’s machine and share its returned loopback `url` as the primary link in the first reply that presents the gallery. Keep the manifest path for this chat's active review. The page saves changes locally and restores them on reload. In the language the maintainer is using, explain that accepted templates will be published to `AIXIO/DesignX` `main` after technical validation. Ask them to finish selecting, wait for the page to report the save, and reply with the equivalent of “continue” in the chat.
 
 When the maintainer replies **继续**, **continue**, or the equivalent in their language, take the current selection from that review session.
 
@@ -95,7 +95,7 @@ In either gallery mode, an exported review JSON or an explicit reply accepting n
 python "DX-hf-command/commands/merge/scripts/review_gallery.py" "REVIEW_DIR/manifest.json" --selection "SELECTION_FILE"
 ```
 
-Use `selected_ids` for accepted templates and `rejected_ids` for explicit rejections. The optional `reasons` object maps decided template IDs to the maintainer's nonblank reasons. A legacy `selected_ids` export remains valid. Items outside both lists remain pending, and a template can appear in only one list. Keep reasons with the private review decisions. Acceptance through any of these methods authorizes the same publication to `xiabs/DesignX` `main` after technical validation. If the author posts a new revision afterward, apply the history filter again before generating a checklist.
+Use `selected_ids` for accepted templates and `rejected_ids` for explicit rejections. The optional `reasons` object maps decided template IDs to the maintainer's nonblank reasons. A legacy `selected_ids` export remains valid. Items outside both lists remain pending, and a template can appear in only one list. Keep reasons with the private review decisions. Acceptance through any of these methods authorizes the same publication to `AIXIO/DesignX` `main` after technical validation. If the author posts a new revision afterward, apply the history filter again before generating a checklist.
 
 ## Record review decisions
 
@@ -127,7 +127,7 @@ Prepare `approved_operations` as a local JSON array containing one `add` per app
 
 Generate a WebP for every approved reference image in `reference_assets` order, starting at `previews/<item_id>/001.webp`. Set each template’s browse `preview` to its first file and `pages` to its image count. Verify the full sequence before publishing.
 
-Publish the approved ZIPs, WebP previews, `catalog.json`, matching `search-index.sqlite3`, and all three `browse/` indexes in one guarded commit to `main` in `xiabs/DesignX`. The browse indexes cover the official inventory. Supply the pinned official head as `parent_commit`. Identify the Discussion and approved batch in the commit title so the commit can be found after a timeout. If the head moved, recheck the live catalog and private records before staging again. Verify the commit on the official branch by reading back every affected preview, the catalog, indexes and bundle hashes. An explicitly requested Git push uses the same approved files and expected parent. [Dataset format](../push/references/dataset-format.md) · [Hugging Face Git workflow](../../designx-dataset-release/references/hugging-face-git.md#stage-commit-and-push)
+Publish the approved ZIPs, WebP previews, `catalog.json`, matching `search-index.sqlite3`, and all three `browse/` indexes in one guarded commit to `main` in `AIXIO/DesignX`. The browse indexes cover the official inventory. Supply the pinned official head as `parent_commit`. Identify the Discussion and approved batch in the commit title so the commit can be found after a timeout. If the head moved, recheck the live catalog and private records before staging again. Verify the commit on the official branch by reading back every affected preview, the catalog, indexes and bundle hashes. An explicitly requested Git push uses the same approved files and expected parent. [Dataset format](../push/references/dataset-format.md) · [Hugging Face Git workflow](../../designx-dataset-release/references/hugging-face-git.md#stage-commit-and-push)
 
 Record the verified official commit in the private review database. The helper assigns separate official event IDs and one round for the merge commit. Save the database snapshot to the private Dataset with its expected parent and verify the rows in the committed snapshot. If the database head moved, load its latest copy and replay the batch there. If official publication succeeded and the private write failed, verify the already-published commit against the saved batch and retry the database write. Reuse the verified public commit on recovery.
 
@@ -139,6 +139,6 @@ Report the applied template IDs, official commit link, effective time, any repai
 
 ## Close the reviewed Discussion
 
-Close the matching Discussion in `xiabs/DesignX` once every in-scope item is resolved. A recorded rejection, a verified official duplicate, or a verified previously applied update resolves the item. For each new acceptance, verify the decision, the official commit, and its matching applied-update record in the committed private ledger. Leave the Discussion open while any item still needs a decision, a newer submission revision is unresolved, or an accepted template still needs validation, publication, or ledger verification.
+Close the matching Discussion in `AIXIO/DesignX` once every in-scope item is resolved. A recorded rejection, a verified official duplicate, or a verified previously applied update resolves the item. For each new acceptance, verify the decision, the official commit, and its matching applied-update record in the committed private ledger. Leave the Discussion open while any item still needs a decision, a newer submission revision is unresolved, or an accepted template still needs validation, publication, or ledger verification.
 
-Use the authenticated account with permission to close the specific Dataset Discussion. Read it with `HfApi.get_discussion_details(repo_id="xiabs/DesignX", discussion_num=discussion_num, repo_type="dataset")` and confirm it is the selected submission thread. For an open Discussion, call `HfApi.change_discussion_status(repo_id="xiabs/DesignX", discussion_num=discussion_num, new_status="closed", repo_type="dataset")`, then read back the status. Treat an already closed Discussion as complete once the decisions and all required merges are verified. If closing fails, report the recorded review or verified merge and the Discussion status separately. [Hugging Face Discussion status API](https://huggingface.co/docs/huggingface_hub/en/package_reference/hf_api#huggingface_hub.HfApi.change_discussion_status)
+Use the authenticated account with permission to close the specific Dataset Discussion. Read it with `HfApi.get_discussion_details(repo_id="AIXIO/DesignX", discussion_num=discussion_num, repo_type="dataset")` and confirm it is the selected submission thread. For an open Discussion, call `HfApi.change_discussion_status(repo_id="AIXIO/DesignX", discussion_num=discussion_num, new_status="closed", repo_type="dataset")`, then read back the status. Treat an already closed Discussion as complete once the decisions and all required merges are verified. If closing fails, report the recorded review or verified merge and the Discussion status separately. [Hugging Face Discussion status API](https://huggingface.co/docs/huggingface_hub/en/package_reference/hf_api#huggingface_hub.HfApi.change_discussion_status)

@@ -1,6 +1,6 @@
 # Hugging Face Dataset Upload Format
 
-The author package uses the public DesignX asset and index layout and includes its own `operations.json`. Preserve the existing personal log when uploading to an author Dataset. For `dx submit`, all paths are relative to the personal Dataset root. The opening post links the pinned root and lists the template IDs to review. [Public DesignX Dataset](https://huggingface.co/datasets/xiabs/DesignX)
+The author package uses the public DesignX asset and index layout and includes its own `operations.json`. Preserve the existing personal log when uploading to an author Dataset. For `dx submit`, all paths are relative to the personal Dataset root. The opening post links the pinned root and lists the template IDs to review. [Public DesignX Dataset](https://huggingface.co/datasets/AIXIO/DesignX)
 
 ```text
 catalog.json
@@ -60,7 +60,7 @@ configs:
 ```json
 {
   "base": {
-    "repo_id": "xiabs/DesignX",
+    "repo_id": "AIXIO/DesignX",
     "revision": "<full source commit SHA>",
     "catalog_path": "catalog.json"
   },
