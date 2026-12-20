@@ -51,6 +51,7 @@ PREVIOUS_USER_SKILL_HASHES = {
     "ece9a544073cd665e8ce3d95babef7833fe10d622e10507145821b4c2ca8624f",
     "c47a5331ff4e48eb5775d7ca9f601163e96cdd84f3caddccc160550a7ab3315c",
     "2bb599294ec5e400353d9caa7dc2a18d5e2c4131cfc305c78b47027da07a85bf",
+    "3ec7d5ffc06432dd8a945120b0d907257e0e092c5ed6e3d853037847aa65193e",
 }
 LEGACY_UPDATE_SKILL_HASHES = {
     "ec69e0cb4eca552a8ba5b3dc0741c1d59cdb11ac7c85109c65ddce156244596d",
@@ -82,10 +83,10 @@ description: Use DesignX or https://github.com/Aixio-AI/DesignX for template sea
 
 {CHAT_LANGUAGE}
 
-**Show every recommended template's actual preview image inline in chat.**
-Include the images with the numbered recommendations before asking the user
-to choose, on the first round and every fresh batch. Match the images to the
-final option numbers. Explain any missing previews or display limitations.
+**Show all final recommendations together in one numbered comparison image
+in chat.** For each round, including a fresh batch, place one real preview
+per finalist in a single grid in final selection order. Show it inline above
+the numbered reasons and choices. Keep the preliminary candidate sheet private.
 
 **Before paid video generation**, include the complete quote in the approval
 message itself, even after a separate account check. Show model, style, scene,
