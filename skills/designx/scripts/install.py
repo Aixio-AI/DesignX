@@ -12,7 +12,7 @@ import sys
 import tempfile
 
 
-REPOSITORY = "https://github.com/JIA-Lab-research/DesignX.git"
+REPOSITORY = "https://github.com/Aixio-AI/DesignX.git"
 DEFAULT_FOLDER = "DesignX"
 CLIENT_DIRS = {
     "agents": ".agents/skills",
@@ -42,6 +42,7 @@ CHECKOUT_FILES = (
 # SHA-256 of generated entries with normalized line endings. An exact match
 # distinguishes an installer-managed file from a user's custom instructions.
 PREVIOUS_USER_SKILL_HASHES = {
+    "f9599dc180c0c39d4f9b73bc63efb452a719a20bfe6e56695c09229182f021e3",
     "0d146a7bb219659b36d35e989a559024e86991c4d3d70c31ca1f4511719bc298",
     "f9e4f4a89029ffa82ecf029b9bc7629a059b6ac7419118beae437d2c45f326d2",
     "1f1568c04dde7199d6a3cc46e56de3aef9e752e22598b422cc5e5d15faf68500",
@@ -70,7 +71,7 @@ claim access, rendering or publication without a verified result."""
 
 USER_SKILL = f"""---
 name: designx
-description: Use DesignX or https://github.com/JIA-Lab-research/DesignX for template search, poster and image design, archiving, preferences, update checks, dx commands, submissions and reviews. Reuse the installed library across chats.
+description: Use DesignX or https://github.com/Aixio-AI/DesignX for template search, poster and image design, archiving, preferences, update checks, dx commands, submissions and reviews. Reuse the installed library across chats.
 ---
 
 # DesignX

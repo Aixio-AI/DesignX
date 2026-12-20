@@ -2,7 +2,7 @@
 
 DesignX turns design references into reusable templates, finds a template for a new brief, and generates a design after you choose a template. You can use the same workflows from an Agent Skills client, a local CLI, a JSON tool adapter or an MCP client. DesignX also tracks confirmed choices and helps you maintain your own template library.
 
-**Using the repository URL in chat?** Paste a request such as “https://github.com/JIA-Lab-research/DesignX 用这个 SKILL，给我生成一个介绍深圳的海报”. On first use, an agent with local access suggests a library folder, usually `~/DesignX`. You can accept it or specify a different folder. Setup installs a personal Skill that reuses the library across conversations.
+**Using the repository URL in chat?** Paste a request such as “https://github.com/Aixio-AI/DesignX 用这个 SKILL，给我生成一个介绍深圳的海报”. On first use, an agent with local access suggests a library folder, usually `~/DesignX`. You can accept it or specify a different folder. Setup installs a personal Skill that reuses the library across conversations.
 
 **Models and frameworks** — Connect GPT, DeepSeek, Claude, Gemini, Kimi or a local model through the tools your client supports. Use `python dx doctor` to inspect the local runtime. The text model and image provider can be different. Plain chat can work with supplied references and return a prompt. Local actions require a runner, and rendering requires an image-capable tool. [Client registration, JSON and MCP examples](skills/designx/references/clients.md)
 
@@ -18,7 +18,7 @@ DesignX turns design references into reusable templates, finds a template for a 
 
 Use Python 3.11+ and Git on the computer where the library will live. The default library folder is `DesignX` in the current user's home directory, for example `C:\Users\Li\DesignX` on Windows, `/Users/li/DesignX` on macOS or `/home/li/DesignX` on Linux.
 
-1. Use [the installer](skills/designx/scripts/install.py) from an existing checkout or installed Skill if available. Otherwise download [just install.py](https://raw.githubusercontent.com/JIA-Lab-research/DesignX/main/skills/designx/scripts/install.py) to a temporary folder. For a private repository use an authenticated GitHub download.
+1. Use [the installer](skills/designx/scripts/install.py) from an existing checkout or installed Skill if available. Otherwise download [just install.py](https://raw.githubusercontent.com/Aixio-AI/DesignX/main/skills/designx/scripts/install.py) to a temporary folder. For a private repository use an authenticated GitHub download.
 2. Run the script with Python 3.11+ (`py -3` or `python` on Windows, `python3` on macOS and Linux). Pass `--checkout "PATH"` for the approved folder. To save a library location without installing the personal Skill, add `--library-only`. You can register the same folder later by running the installer again.
 3. Read the printed library and Skill paths. After setup, follow `skills/designx/SKILL.md` in the chosen checkout. Future chats can simply say “Use DesignX” or include the repository link.
 
@@ -38,17 +38,17 @@ To install the [Agent Skills entry point](https://agentskills.io/specification) 
 
 ```bash
 # Codex
-gh skill install JIA-Lab-research/DesignX designx --agent codex --scope project
+gh skill install Aixio-AI/DesignX designx --agent codex --scope project
 
 # Claude Code
-gh skill install JIA-Lab-research/DesignX designx --agent claude-code --scope project
+gh skill install Aixio-AI/DesignX designx --agent claude-code --scope project
 
 # Google Antigravity app or CLI
-gh skill install JIA-Lab-research/DesignX designx --agent antigravity --scope project
-gh skill install JIA-Lab-research/DesignX designx --agent antigravity-cli --scope project
+gh skill install Aixio-AI/DesignX designx --agent antigravity --scope project
+gh skill install Aixio-AI/DesignX designx --agent antigravity-cli --scope project
 
 # Google Gemini CLI
-gh skill install JIA-Lab-research/DesignX designx --agent gemini-cli --scope project
+gh skill install Aixio-AI/DesignX designx --agent gemini-cli --scope project
 ```
 
 To try changes from a local DesignX checkout, replace the repository name with its absolute path and add `--from-local`. Use `--scope user` if you want to install it for all projects on your machine. [GitHub CLI installation reference](https://cli.github.com/manual/gh_skill_install)

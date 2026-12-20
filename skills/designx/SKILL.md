@@ -1,6 +1,6 @@
 ---
 name: designx
-description: Use DesignX or https://github.com/JIA-Lab-research/DesignX to find templates, recommend references and generate a design after selection. Also use for archiving, removing a local template by ID, preferences, updates, dx commands, submissions and reviews.
+description: Use DesignX or https://github.com/Aixio-AI/DesignX to find templates, recommend references and generate a design after selection. Also use for archiving, removing a local template by ID, preferences, updates, dx commands, submissions and reviews.
 ---
 
 # DesignX
@@ -26,7 +26,7 @@ Use ordinary conversation when a host lacks a structured question tool. Wait for
 
 ## Locate the checkout
 
-When a user asks to use this Skill by name or GitHub URL, resolve the library on the host running the workflow **before downloading anything**. A link like `https://github.com/JIA-Lab-research/DesignX 用这个 SKILL，给我生成一个介绍深圳的海报` identifies the Skill. Keep the checkout outside the chat workspace.
+When a user asks to use this Skill by name or GitHub URL, resolve the library on the host running the workflow **before downloading anything**. A link like `https://github.com/Aixio-AI/DesignX 用这个 SKILL，给我生成一个介绍深圳的海报` identifies the Skill. Keep the checkout outside the chat workspace.
 
 **Check for a local library even when the personal Skill is absent.** Use the first valid location on the user's host:
 

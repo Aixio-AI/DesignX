@@ -13,9 +13,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "skills" / "designx" / "scripts"))
 from portable_files import is_portable_path, portable_path_key
 OFFICIAL = {
-    "https://github.com/jia-lab-research/designx",
-    "git@github.com:jia-lab-research/designx",
-    "ssh://git@github.com/jia-lab-research/designx",
+    "https://github.com/aixio-ai/designx",
+    "git@github.com:aixio-ai/designx",
+    "ssh://git@github.com/aixio-ai/designx",
 }
 
 
