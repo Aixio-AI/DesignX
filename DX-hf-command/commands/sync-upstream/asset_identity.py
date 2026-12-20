@@ -4,10 +4,12 @@ from pathlib import Path, PurePosixPath
 import stat
 import zipfile
 
-from clone.clone_records import HUB, parse_source
+from clone.clone_records import HUB, is_official, parse_source
 from iteration import is_relative_path, read_object, require
 from portable_files import is_portable_path, portable_path_key
+from preview_paths import bundle_path_matches
 from push.package_files import staged_file, stream_hash
+from push.push_package import BROWSE, browse_rows
 from templates import TEMPLATE_ID, asset_sha256, matches
 
 
@@ -80,6 +82,17 @@ def asset_witness(personal_snapshot, official_snapshot, official_origin, *, work
     def catalog_metadata(snapshot):
         return read_object((snapshot / 'catalog.json').read_text(encoding='utf-8'))['_meta']
 
+    @lru_cache(maxsize=2)
+    def official_rows(repo, sha):
+        from huggingface_hub import hf_hub_download
+        from huggingface_hub.errors import EntryNotFoundError
+
+        try:
+            index = hf_hub_download(repo, filename=BROWSE, revision=sha, repo_type='dataset', endpoint=HUB)
+        except EntryNotFoundError:
+            return {}
+        return browse_rows(Path(index))
+
     @lru_cache(maxsize=32)
     def downloaded_digest(item, repo, sha, name):
         from huggingface_hub import hf_hub_download
@@ -100,7 +113,13 @@ def asset_witness(personal_snapshot, official_snapshot, official_origin, *, work
         else:
             sources = [source for source in (origin, meta.get('designx_source')) if source is not None]
         for source in sources:
-            digest = downloaded_digest(item, *bundle_source(source, item))
+            repo, sha, name = bundle_source(source, item)
+            if is_official(repo) and source['path'] == 'catalog.json':
+                row = official_rows(repo, sha).get(item)
+                if row is not None:
+                    name = row['download']
+                    require(bundle_path_matches(name, item), 'Invalid official template bundle path.')
+            digest = downloaded_digest(item, repo, sha, name)
             if digest is not None:
                 return digest
         raise ValueError('Reference images were unavailable at their pinned sources.')

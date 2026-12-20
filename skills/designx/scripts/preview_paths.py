@@ -1,18 +1,31 @@
 """Page order and WebP format shared by search and Dataset publication."""
 
+import re
+
+
+def asset_prefix(name):
+    """Return only a safe shard prefix. Callers verify the complete asset name."""
+    match = re.match(r'shards/[0-9a-f]+/', name) if isinstance(name, str) else None
+    return match[0] if match else ''
+
+
+def bundle_path_matches(name, item):
+    return name == f'{asset_prefix(name)}bundles/{item}.zip'
+
 
 def preview_path(item, page):
     return f'previews/{item}/{page:03d}.webp'
 
 
-def row_preview_names(row):
+def row_preview_names(row, *, allow_shards=False):
     """List the files actually hosted by a browse row, including legacy covers."""
     item = row['id']
     if row['preview'] == f'previews/{item}.webp':
         return [row['preview']]
-    if row['preview'] != preview_path(item, 1):
+    prefix = asset_prefix(row['preview']) if allow_shards else ''
+    if row['preview'] != prefix + preview_path(item, 1):
         raise ValueError(f'{item}: incorrect preview path.')
-    return [preview_path(item, page) for page in range(1, row['pages'] + 1)]
+    return [prefix + preview_path(item, page) for page in range(1, row['pages'] + 1)]
 
 
 def save_preview(image_path, preview):

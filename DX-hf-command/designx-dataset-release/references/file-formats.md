@@ -19,7 +19,7 @@ browse/templates.json.gz
 browse/templates.parquet
 ```
 
-The public layout above serves templates and indexes. Author workspaces, personal Datasets and author submissions also use `operations.json`. Maintainers use the separate private review Dataset for official update records.
+The layout above shows unsharded assets. On `AIXIO/DesignX`, the browse row can also point to `shards/<shard>/bundles/<template_id>.zip` and `shards/<shard>/previews/<template_id>/001.webp`. Keep the shard from the pinned browse row when fetching subsequent pages. The ZIP members and logical catalog paths stay the same. Author workspaces, personal Datasets and author submissions also use `operations.json`. Maintainers use the separate private review Dataset for official update records.
 
 ### `catalog.json`
 
@@ -109,7 +109,7 @@ Pass a JSON array like the following to `review_decisions.py record --entries`. 
 
 ### Private official update records
 
-After verifying the official content commit, pass the contributor, `applied_commit`, and effective time to `review_updates.py append` with `--contributor`, `--official-commit`, and `--at`. Its `--entries` input is a JSON array with one object per applied template, using `op` (`add` for Discussion submissions), `item_id`, `path`, `bundle_path` (`bundles/<item_id>.zip`), `bundle_sha256` (the final official ZIP hash), `discussion_url`, and `source`. Name the pinned author repository, revision, and operation log in `source.repo_id`, `source.revision`, and `source.operations_path`. Include `source.event_id` when the author log provides it. The writer assigns an official `event_id` when the entry omits it.
+After verifying the official content commit, pass the contributor, `applied_commit`, and effective time to `review_updates.py append` with `--contributor`, `--official-commit`, and `--at`. Its `--entries` input is a JSON array with one object per applied template, using `op` (`add` for Discussion submissions), `item_id`, `path`, `bundle_path` (the published ZIP path, including its shard when present), `bundle_sha256` (the final official ZIP hash), `discussion_url`, and `source`. Name the pinned author repository, revision, and operation log in `source.repo_id`, `source.revision`, and `source.operations_path`. Include `source.event_id` when the author log provides it. The writer assigns an official `event_id` when the entry omits it.
 
 The following object is one entry in the `operations` array returned by `review_updates.py list`. The helper joins the batch for `round` and `timestamp`. The durable remote record is the SQLite row and its batch.
 
@@ -160,7 +160,7 @@ Write one WebP per image in `reference_assets` order under `previews/<template_i
 
 `browse/templates.json` is a JSON array sorted by `type`, `title`, and `id`. `browse/templates.json.gz` is the gzip-compressed byte-for-byte form of that JSON. `browse/templates.parquet` stores the same rows in the same field order, with required (non-nullable) columns and Zstandard compression.
 
-The columns in order are `id`, `title`, `type`, `scenario`, `purpose`, `domain`, `subject`, `style`, `palette`, `orientation`, `keywords`, `preview`, `download`, `bytes`, `pages`, `sha256`, `source_path`. `keywords` is a list of deduplicated strings from `content_keywords`. `bytes` and `pages` are respectively Parquet `int64` and `int32`. All other columns are strings. Use the Subject as `title`, the catalog labels as facets, and `portrait`, `landscape`, `square`, or `mixed` as the template orientation. `mixed` indicates different page orientations. `preview` points to `previews/<template_id>/001.webp` and `download` points to `bundles/<template_id>.zip`. `bytes` and `sha256` describe that ZIP, `pages` gives the reference image count, and `source_path` is the logical directory in the ZIP.
+The columns in order are `id`, `title`, `type`, `scenario`, `purpose`, `domain`, `subject`, `style`, `palette`, `orientation`, `keywords`, `preview`, `download`, `bytes`, `pages`, `sha256`, `source_path`. `keywords` is a list of deduplicated strings from `content_keywords`. `bytes` and `pages` are respectively Parquet `int64` and `int32`. All other columns are strings. Use the Subject as `title`, the catalog labels as facets, and `portrait`, `landscape`, `square`, or `mixed` as the template orientation. `mixed` indicates different page orientations. `preview` and `download` identify the first WebP and the ZIP using the [published layout](#published-bundle-layout). `bytes` and `sha256` describe that ZIP, `pages` gives the reference image count, and `source_path` is the logical directory in the ZIP.
 
 Use one row per template. Read numbered previews from 1 through `pages` in the same folder. An unchanged legacy row may still point to `previews/<template_id>.webp`. This file shows only the first image.
 

@@ -63,6 +63,25 @@ class SearchPreviews(unittest.TestCase):
         self.assertCountEqual(calls, list(self.files))
         self.assertIn("modelscope", Path(other["previews"][0]).parts)
 
+    def test_official_sharded_previews(self):
+        origin = dict(self.origin, repo_id="AIXIO/DesignX", path="catalog.json")
+        meta = {"designx_source": origin}
+        prefix = "shards/0/"
+        self.files = {prefix + name if name.startswith("previews/") else name: file
+                      for name, file in self.files.items()}
+        for folder in ("shards/../", "shards/0/../../", prefix):
+            self.rows[0]["preview"] = f"{folder}previews/{self.item}/001.webp"
+            self.index.write_text(json.dumps(self.rows), encoding="utf-8")
+            result = {"skill_path": self.skill, "pages": 3}
+            with patch.object(previews, "download", side_effect=lambda src, name: self.files[name]) as fetch:
+                previews.attach_previews(self.root, meta, [result])
+            if folder != prefix:
+                self.assertIn("preview_error", result)
+                self.assertEqual(fetch.call_count, 1)
+            else:
+                self.assertCountEqual([c.args[1] for c in fetch.call_args_list], list(self.files))
+                self.assertEqual([Path(p).name for p in result["previews"]], ["001.webp", "002.webp", "003.webp"])
+
     def test_missing_middle_page_and_invalid_count(self):
         del self.files[f"previews/{self.item}/002.webp"]
         result, calls = self.search()

@@ -1,4 +1,5 @@
 """Exercise the official migration against an isolated local Dataset."""
+from importlib import import_module
 from importlib.util import find_spec
 import json
 from pathlib import Path
@@ -97,6 +98,15 @@ class MigrationTest(unittest.TestCase):
                     self.assertEqual(clone_records(client)['created'], ['catalog.json'])
 
                 meta = {'designx_source': {'repo_id': DEFAULT_SOURCE, 'revision': head, 'path': 'catalog.json'}}
+                witness = import_module('sync-upstream.asset_identity').asset_witness
+                shard_index = root / 'sharded.json'
+                sharded = f'shards/0/bundles/{single}.zip'
+                shard_index.write_text(json.dumps([{'id': single, 'download': sharded}]), encoding='utf-8')
+                assets = {BROWSE[0]: shard_index, sharded: source / f'bundles/{single}.zip'}
+                with patch.object(hf, 'hf_hub_download', side_effect=lambda repo, filename, **kw: assets[filename]):
+                    same = witness(workspace, source, meta['designx_source'], workspace=workspace)
+                    self.assertTrue(same(single, (None, f'items/poster/{single}'), None))
+
                 match = {'skill_path': f'items/poster/{multi}', 'pages': 2}
                 attach_previews(root / 'client', meta, [match])
                 self.assertEqual([Path(p).name for p in match['previews']], ['001.webp', '002.webp'])

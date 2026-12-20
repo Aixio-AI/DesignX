@@ -11,6 +11,7 @@ from zipfile import BadZipFile, ZipFile
 from archive_template import asset_digest
 from library_paths import checked_child, is_portable_path
 from dataset_platform import COMMANDS, source_platform
+from first_use import HF_DATASET
 from preview_paths import preview_path, row_preview_names, save_preview, validate_preview
 
 
@@ -163,7 +164,9 @@ def remote_pages(library, source, row, expected, downloads):
     if (type(pages) is not int or pages < 1 or expected not in (None, pages)
             or (expected is None and pages > 10000)):
         raise ValueError("Invalid or inconsistent browse page count.")
-    names = row_preview_names(row)
+    platform, repo, _, _ = source
+    official = platform == "hf" and repo.casefold() == HF_DATASET.casefold()
+    names = row_preview_names(row, allow_shards=official)
     targets = cache_paths(library, source, item, pages)
     missing = [i for i, path in enumerate(targets) if not cached(path)]
     errors = []

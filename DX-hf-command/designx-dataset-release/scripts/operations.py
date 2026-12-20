@@ -8,6 +8,7 @@ import uuid
 
 from fetch_catalog import DEFAULT_SOURCE, HUB
 from iteration import is_relative_path
+from preview_paths import bundle_path_matches
 
 
 MERGE_TIME = r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])'
@@ -66,8 +67,8 @@ def validate_entry(entry, index, official):
     if not official:
         return
 
-    if action != 'add' or entry.get('bundle_path') != f'bundles/{item_id}.zip':
-        raise ValueError(f'{label}: official submissions require add and bundles/{item_id}.zip')
+    if action != 'add' or not bundle_path_matches(entry.get('bundle_path'), item_id):
+        raise ValueError(f'{label}: official submissions require add and a matching ZIP path for {item_id}')
     if not matches(entry.get('bundle_sha256'), r'[0-9a-f]{64}'):
         raise ValueError(f'{label}: expected a lowercase bundle_sha256')
     if (not isinstance(source, dict) or not matches(source.get('repo_id'), REPO_ID)
