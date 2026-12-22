@@ -11,15 +11,30 @@ README.md
 .gitattributes
 catalog.json
 search-index.sqlite3
-bundles/<template_id>.zip
-previews/<template_id>/001.webp
-previews/<template_id>/002.webp  # if the template has a second image
+shards.json
 browse/templates.json
 browse/templates.json.gz
 browse/templates.parquet
+shards/<N>/catalog.json
+shards/<N>/search-index.sqlite3
+shards/<N>/browse/templates.json
+shards/<N>/browse/templates.json.gz
+shards/<N>/browse/templates.parquet
+shards/<N>/bundles/<template_id>.zip
+shards/<N>/previews/<template_id>/001.webp
+shards/<N>/previews/<template_id>/002.webp  # if the template has a second image
 ```
 
-The layout above shows unsharded assets. On `AIXIO/DesignX`, the browse row can also point to `shards/<shard>/bundles/<template_id>.zip` and `shards/<shard>/previews/<template_id>/001.webp`. Keep the shard from the pinned browse row when fetching subsequent pages. The ZIP members and logical catalog paths stay the same. Author workspaces, personal Datasets and author submissions also use `operations.json`. Maintainers use the separate private review Dataset for official update records.
+Use this layout for official releases and new personal publications. Each numbered folder is independently browsable. Root browse rows include `shards/<N>/` on both asset paths. The corresponding shard rows omit exactly that prefix. Keep every page with its ZIP. Both catalogs and ZIP members use the same logical `items/...` paths. Only the root carries `operations.json` when present. Existing personal libraries with flat asset paths continue in that layout. Read historic official shard names directly from pinned rows.
+
+### `shards.json`
+
+The manifest describes only templates hosted at this destination. Read it at the same revision as the root browse table. A personal Dataset has its own sequence space and keeps inherited entries in the root catalog with their original source pins.
+
+- `capacity` is 4000, `templates` counts active IDs and `lookup` is `browse/templates.parquet`. Each `sequence_by_id` entry maps one template ID to a unique positive integer. Compute `N = (sequence - 1) // 4000 + 1` and use its decimal representation with no leading zeros.
+- Each entry of `shards`, ordered by `number`, has `path` equal to `shards/<N>/`, active `templates`, the sum of `pages`, `first_sequence = (N - 1) * 4000 + 1` and `last_sequence = min(N * 4000, highest_allocated)`. Omit empty shards.
+- Preserve surviving IDs and leave retired positions vacant. Append each distinct new ID after the maximum of the previous sequences, shard ends and optional top-level `last_sequence`. Keep that top-level field when the last allocated position falls in a retired shard. For example, after 39,399 allocations and 29 removals, the next template gets 39,400 in shard 10. Sequence 40,001 starts shard 11.
+- For official publication, bind `_meta.designx_item_sources` in the root catalog after committing the shard files. Each ID points to `AIXIO/DesignX`, the verified asset commit and `shards/<N>/catalog.json`. Recompute the root SQLite header hash. [Staging and publication](protocol.md#publishing-a-release)
 
 ### `catalog.json`
 
@@ -123,7 +138,7 @@ The following object is one entry in the `operations` array returned by `review_
   "round": 1,
   "contributor": "alice",
   "applied_commit": "3333333333333333333333333333333333333333",
-  "bundle_path": "bundles/tpl-0123456789abcdef0123.zip",
+  "bundle_path": "shards/1/bundles/tpl-0123456789abcdef0123.zip",
   "bundle_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
   "source": {
     "repo_id": "alice/DesignX-dev",
@@ -154,7 +169,7 @@ A bundle contains a template's `items/<type-slug>/<template_id>/SKILL.en.md`, `m
 
 For new templates, metadata is a JSON object with `schema_version: "1.2"`, `id`, `sha256`, `sha256_schema: "designx-assets-v1"`, and `reference_assets`. `reference_assets` is an ordered array of paths relative to `assets/`. Its companion `image_geometry` array follows that order. Each entry includes `asset`, positive integer `width` and `height`, reduced width-to-height ratio `aspect_ratio` as a string, and `orientation` as `portrait`, `landscape`, or `square`. Keep classification, search fields, and source provenance. The metadata digest hashes compact, key-sorted JSON of the ordered per-image SHA-256 array with its schema marker. The ZIP digest hashes the published ZIP bytes. [Template metadata and geometry](../../../classify-design-figure/references/archive-schema.md#per-skill-metadatajson)
 
-Write one WebP per image in `reference_assets` order under `previews/<template_id>/`, including for single-image templates. Number the files from 1 with at least three digits (`001.webp`, `002.webp`, …). Fit each image within 560 × 420 pixels at its original aspect ratio. Verify every preview's format, dimensions and order, then check the archive's integrity, layout, original images, size and digest.
+Write one WebP per image in `reference_assets` order under the assigned shard's `previews/<template_id>/`, including for single-image templates. Number the files from 1 with at least three digits (`001.webp`, `002.webp`, …). Fit each image within 560 × 420 pixels at its original aspect ratio. Verify every preview's format, dimensions and order, then check the archive's integrity, layout, original images, size and digest.
 
 ### All three browse indexes
 
@@ -170,7 +185,7 @@ The official browse rows cover the full hosted library. Author browse rows cover
 
 The Hub Dataset card is Markdown with YAML frontmatter. A standard bundle root has a `configs` array containing a `config_name: default` entry with `data_files` pointing the `train` split to `browse/templates.parquet`. Preserve any existing card metadata.
 
-`.gitattributes` is a Git attributes text file with one path pattern and its attributes per line. Keep the Hub-managed file and its large-file rules when changing Dataset contents. [Bundle upload instructions](../../commands/push/references/dataset-format.md)
+Preserve the Hub-managed `.gitattributes`. For the official release, keep `filter=lfs diff=lfs merge=lfs -text` on the basename patterns `catalog.json`, `search-index.sqlite3` and `templates.json` so the rules also apply within shards. [Bundle upload instructions](../../commands/push/references/dataset-format.md)
 
 ## Local Workspace Files
 

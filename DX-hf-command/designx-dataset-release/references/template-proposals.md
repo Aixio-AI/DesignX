@@ -24,7 +24,7 @@ Use individual image hashes to find exact image duplicates. Use the full asset d
 
 Stage only the selected operations. Preserve the source repository, source item, reviewed commit, and license for each addition. If a proposed add matches an existing item ID, distinguish an already present asset from a prefix conflict. When removing an item, remove a shared file only after checking the remaining index references.
 
-For the official bundle Dataset, follow the merge Skill to publish the guarded asset and index commit. After verifying that commit, record the applied entries and the maintainer’s chosen effective merge instant in the private review store. [Bundle merge workflow](../../commands/merge/SKILL.md#apply-an-authorized-merge)
+For the official Dataset, publish and verify the shards, then bind and publish the root indexes. After verifying the final root commit, record the applied entries and the maintainer’s chosen effective merge instant in the private review store. [Bundle merge workflow](../../commands/merge/SKILL.md#apply-an-authorized-merge)
 
 For a separate destination using the formal release ledger, read its current release from `.designx/latest.json` and confirm it agrees with the reviewed state. Include the selected asset changes, `items/metadata.jsonl`, and `.designx/operations.jsonl` in a guarded commit. If the destination also uses root `operations.json`, append the matching applied entries in that same commit. Follow the release protocol to verify and publish the result. When requested, reply with the applied operations, any conflicts, and the official version and SHA. [Release protocol](protocol.md#publishing-a-release)
 

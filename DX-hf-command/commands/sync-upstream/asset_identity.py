@@ -65,7 +65,7 @@ def bundle_digest(bundle, item):
         return verified_digest(item, metadata, lambda ref: archive.open(f'{path}/assets/{ref}'))
 
 
-def bundle_source(origin, item):
+def catalog_source(origin):
     require(isinstance(origin, dict), 'Invalid template source.')
     repo = origin.get('repo_id')
     sha = origin.get('revision')
@@ -73,7 +73,7 @@ def bundle_source(origin, item):
     require(isinstance(repo, str) and parse_source(repo) == (repo, None, '')
             and matches(sha, r'[0-9a-f]{40}') and is_relative_path(path),
             'Template asset source must identify a pinned Dataset catalog.')
-    return repo, sha, str(PurePosixPath(path).parent / 'bundles' / f'{item}.zip')
+    return repo, sha, PurePosixPath(path).parent
 
 
 def asset_witness(personal_snapshot, official_snapshot, official_origin, *, workspace=None, personal_origin=None):
@@ -83,12 +83,13 @@ def asset_witness(personal_snapshot, official_snapshot, official_origin, *, work
         return read_object((snapshot / 'catalog.json').read_text(encoding='utf-8'))['_meta']
 
     @lru_cache(maxsize=2)
-    def official_rows(repo, sha):
+    def source_rows(repo, sha, folder):
         from huggingface_hub import hf_hub_download
         from huggingface_hub.errors import EntryNotFoundError
 
         try:
-            index = hf_hub_download(repo, filename=BROWSE, revision=sha, repo_type='dataset', endpoint=HUB)
+            index = hf_hub_download(repo, filename=str(folder / BROWSE), revision=sha,
+                                    repo_type='dataset', endpoint=HUB)
         except EntryNotFoundError:
             return {}
         return browse_rows(Path(index))
@@ -113,13 +114,17 @@ def asset_witness(personal_snapshot, official_snapshot, official_origin, *, work
         else:
             sources = [source for source in (origin, meta.get('designx_source')) if source is not None]
         for source in sources:
-            repo, sha, name = bundle_source(source, item)
-            if is_official(repo) and source['path'] == 'catalog.json':
-                row = official_rows(repo, sha).get(item)
+            repo, sha, folder = catalog_source(source)
+            name = f'bundles/{item}.zip'
+            # Pinned official shard catalogs already identify their asset directory.
+            # A personal package can itself be published under a subfolder.
+            if not is_official(repo) or source['path'] == 'catalog.json':
+                row = source_rows(repo, sha, folder).get(item)
                 if row is not None:
                     name = row['download']
-                    require(bundle_path_matches(name, item), 'Invalid official template bundle path.')
-            digest = downloaded_digest(item, repo, sha, name)
+                    require(bundle_path_matches(name, item, legacy_shards=is_official(repo)),
+                            'Invalid template bundle path in browse index.')
+            digest = downloaded_digest(item, repo, sha, str(folder / name))
             if digest is not None:
                 return digest
         raise ValueError('Reference images were unavailable at their pinned sources.')

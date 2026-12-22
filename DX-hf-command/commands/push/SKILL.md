@@ -25,6 +25,8 @@ Use the requested local workspace as the source when it has valid `catalog.json`
 
 ## Publish and verify
 
+New Hugging Face inventories use [numbered shards](../../designx-dataset-release/references/file-formats.md#shardsjson). Read the destination's `shards.json` at the pinned parent. Keep prior assignments, append new IDs, and publish the manifest and shard indexes alongside the root records. A logged removal retires its position. If a shard becomes empty, remove its five generated indexes and retain the hosted assets. Existing flat personal inventories continue using flat paths. An incomplete numbered package needs its original manifest before publication.
+
 When preparing a package based on existing destination records, pass the full commit SHA with `--expected-parent`. For `dx submit`, pass `--path .` to publish at the personal Dataset root. Use `--prior-folder` for a known earlier publication folder when recovering the first publication time of existing events. The option can be repeated.
 
 The command checks the signed-in owner, prepares the operation log, and publishes against the pinned parent. It preserves verified event IDs and their original operation and first publication times. After a concurrent change, reconcile the package against the latest personal revision before retrying. After a timeout, check whether the package already reached the personal Dataset. Return the verified commit URL with the destination folder when applicable. Use [dx submit](../submit/SKILL.md) when the author asks to open an official Discussion.

@@ -12,7 +12,8 @@ import tempfile
 import unicodedata
 from pathlib import Path
 
-from library_paths import archive_lock, checked_child, configure_utf8, is_portable_path, template_directory
+from library_paths import (archive_lock, checked_child, configure_utf8, is_portable_path,
+                           template_directory, template_paths_by_id)
 
 
 HIERARCHY = ("type", "scenario", "purpose", "domain", "subject")
@@ -198,6 +199,14 @@ def iter_skill_paths(value):
     elif isinstance(value, dict):
         for child in value.values():
             yield from iter_skill_paths(child)
+
+
+def catalog_templates(catalog):
+    paths = (path for name, tree in catalog.items() if name != "_meta" for path in iter_skill_paths(tree))
+    try:
+        return template_paths_by_id(paths)
+    except ValueError as error:
+        die(str(error))
 
 
 def existing_hash(library, skill_path, metadata=None):
@@ -502,18 +511,26 @@ def archive(library, images, record, english_skill_path, code, example_data):
         die("catalog must use seven-facet array-tree schema_version 5.0")
 
     digest = asset_digest(images)
-    tree = {key: value for key, value in catalog.items() if key != "_meta"}
-    for skill_path in iter_skill_paths(tree):
-        if existing_hash(library, skill_path) == digest:
+    template_id = f"tpl-{digest[:20]}"
+    templates = catalog_templates(catalog)
+    for item, skill_path in templates.items():
+        # Current IDs already identify the image sequence. Older names need a digest check.
+        if item != template_id and re.fullmatch(r"tpl-[0-9a-f]{20}", item):
+            continue
+        previous = existing_hash(library, skill_path)
+        if previous == digest:
             print(json.dumps({"status": "duplicate", "skill_path": skill_path}, indent=2))
             return
+        if item == template_id:
+            if previous is None:
+                die(f"{template_id} already exists at {skill_path}. Retrieve it to verify the full image digest.")
+            die(f"Conflicting image digests for template ID {template_id} at {skill_path}.")
 
     if english_skill_path is None and record.get("rendering_method") != "python":
         die("new image templates require --english-skill pointing to a prepared SKILL.en.md")
     english_skill = read_english_skill(english_skill_path) if english_skill_path is not None else None
 
     apply_vocabulary(record, meta)
-    template_id = f"tpl-{digest[:20]}"
     skill_path = f"items/{slug(record['type'])}/{template_id}"
     item_dir = template_directory(library, skill_path)
     if item_dir.exists():

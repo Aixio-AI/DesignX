@@ -13,7 +13,8 @@ from pathlib import Path
 
 from archive_template import TEMPLATE_SKILL_FILENAME, find_or_add, norm, refresh_generated_skill
 from taxonomy_rules import ascii_tag, evidence_text, retag_metadata
-from library_paths import archive_lock, checked_child, configure_utf8, install_new, metadata_files, template_directory
+from library_paths import (archive_lock, checked_child, configure_utf8, install_new, metadata_files,
+                           template_directory, template_paths_by_id)
 
 
 SCHEMA_VERSION = "5.0"
@@ -1705,6 +1706,10 @@ def classify_all(library, old_catalog, apply, subject_plan, split_stats, audit_h
     metadata_paths = sorted(metadata_files(library))
     if not metadata_paths:
         fail("no Template Skill metadata found")
+    try:
+        template_paths_by_id(p.parent.relative_to(library).as_posix() for p in metadata_paths)
+    except ValueError as error:
+        fail(str(error))
 
     counters = {key: Counter() for key in ("type", "scenario", "purpose", "domain", "subject")}
     changed = Counter()

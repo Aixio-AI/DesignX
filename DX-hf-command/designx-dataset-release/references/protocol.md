@@ -19,7 +19,9 @@ Save the chosen mode in `.designx/access.json` in the author's workspace, for ex
 
 The access mode applies to inherited templates. In either mode, newly added author templates live in the author's working `items/` directory.
 
-For each template, prefer its recorded repository, commit SHA, and asset path. Use the pinned catalog source for inherited entries without an override. Search the selected catalog before fetching assets. For each search candidate selected for review, use the [browse row](file-formats.md#all-three-browse-indexes) from the pinned source folder. Use `pages` as the image count and fetch missing previews in order from the directory of the row’s `preview` file. Use the row’s `download` path for the ZIP. Preserve any `shards/<shard>/` prefix in both paths. Treat a legacy `previews/<template_id>.webp` as page 1 only. Group local-mode downloads by repository and SHA when the catalog includes multiple sources, and fetch the paths represented in the catalog from each source. A shared `items/**` filter works when the entire `items/` tree in that source is in scope.
+After search, use `python dx retrieve TEMPLATE_ID` from the checkout for a full template. Check verified local files first, including the revision cache. Try the configured Dev Dataset next, then the official Dataset. Use the workspace's `.designx/sync-base.json` for the personal revision and `.designx/upstream-source.json` for the upstream revision when available. Catalog and per-item pins identify the source directory for that repository. Resolve an unpinned configured Dataset to a single commit before reading its files.
+
+Look up the template ID in each source folder's [browse index](file-formats.md#all-three-browse-indexes). Use `pages` as the image count and fetch missing previews in order from the directory of the row's `preview` file. Use the row's `download` path for the ZIP. Preserve a `shards/<shard>/` prefix exactly once. A catalog pinned inside a shard already supplies that directory. A different repository may use a different shard or flat paths. Treat a legacy `previews/<template_id>.webp` as page 1 only. Group local-mode downloads by repository and SHA when the catalog includes multiple sources. A shared `items/**` filter works when the entire `items/` tree in that source is in scope.
 
 These commands use a pinned Dataset revision and the same cache for local and on-demand access. `item_dir` is an exact repository-relative template directory from the catalog, such as `items/poster/tpl-0123456789abcdef0123`. Use a single explicit path when only one file is needed. [Hugging Face download guide](https://huggingface.co/docs/huggingface_hub/en/guides/download#filter-files-to-download)
 
@@ -47,6 +49,23 @@ python DX-hf-command/designx-dataset-release/scripts/operations.py --input "OPER
 The helper uses the current UTC time for one applied batch. Pass `--at` with the known offset-aware timestamp of an already applied edit, and stage separate batches if edits took effect at different times. Validate the staged catalog and log together before replacing the working records or publishing. When the author has an existing alternative ledger format, keep its schema and include each new applied operation's UTC timestamp in that format.
 
 ## Publishing a Release
+
+For the official Dataset, use [stage_release.py](../scripts/stage_release.py) with a complete merged catalog, its matching search index and the local archives for added or changed templates. Obtain `shards.json` and `browse/templates.json` from the same pinned parent in `PREVIOUS`. Use new folders for `STAGE` and `ROOT_FILES`. The helper operates offline.
+
+```text
+python DX-hf-command/designx-dataset-release/scripts/stage_release.py stage --workspace "MERGED" --previous "PREVIOUS" --output "STAGE"
+python DX-hf-command/designx-dataset-release/scripts/stage_release.py check --directory "STAGE" --indexes-only
+```
+
+Existing positions come from the [shard manifest](file-formats.md#shardsjson). Use `--initial` in place of `--previous` only for a new inventory. Use `--refresh ID` to repack an existing template after a prompt or metadata edit and `--retire ID` for a confirmed ID removed from the merged catalog. Repeat either flag as needed. Staging checks the generated assets and reuses unchanged browse rows. The full `check` without `--indexes-only` requires a complete local release with all ZIPs and WebPs.
+
+For an authorized release, publish the staged `shards/` changes first. Keep each template and its pages together and publish the shard indexes after the assets or in the same guarded commit. Remove the five obsolete index files when an entire shard is retired. Verify the committed paths, sizes and hashes, including reused assets, and use the verified commit SHA to bind the root.
+
+```text
+python DX-hf-command/designx-dataset-release/scripts/stage_release.py bind --directory "STAGE" --assets-revision "ASSETS_SHA" --output "ROOT_FILES"
+```
+
+Publish `ROOT_FILES` against `ASSETS_SHA`. Preserve the existing Dataset card and storage rules. Verify the root manifest, browse tables, source pins, catalog and SQLite hash at the resulting commit. On an initial seed, an empty `operations.json` may subsequently point to this root commit as its base. Preserve existing logs on updates. Reconcile a moved branch before retrying either step. The final root commit identifies the release in the private ledger.
 
 For a migration of legacy covers in the official Dataset, run `python DX-hf-command/designx-dataset-release/scripts/migrate_previews.py --revision "FULL_SHA" --output "STAGING"` from the checkout. The default run only stages the numbered WebPs and three browse indexes. After authorization for the official migration, repeat with `--publish` to replace the corresponding flat covers in a single guarded commit on `AIXIO/DesignX` main. The script verifies the committed paths and hashes. The catalog, SQLite search index and ZIPs remain unchanged.
 

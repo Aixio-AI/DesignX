@@ -202,10 +202,15 @@ Run `./dx sync-local` to merge official catalog and index updates into the local
 - **Publish your library** with `dx push`. [Publishing instructions](DX-hf-command/commands/references/dx-commands.md#publish-an-author-library)
 - **Official contributions and releases** cover `dx submit`, `dx merge`, `dx revert`, and `dx release`. The `dx review` alias starts the `dx merge` workflow. [Review and merge](DX-hf-command/commands/merge/SKILL.md)
 - **Template lookup** uses `dx search "coffee poster" --limit 3` to rank the complete selected catalog and cache a preview of every page of each result. Add `--no-previews` for ranking alone. Repeat `--exclude ID` for each template already shown to [request another batch](classify-design-figure/SKILL.md#recommend-again). [Template retrieval](classify-design-figure/SKILL.md#retrieve)
+- **Selected template**. Run `python dx retrieve TEMPLATE_ID` or pass the result's `skill_path`. Use `--directory PATH` for another workspace and `--local-only` for offline use. Read the returned `directory` for the verified template. Existing local edits are preserved.
 
 ## Connect a template library
 
-Search results include a page count in `pages` when known and ordered local image paths in `previews` when available. Each published template has its own folder starting at `previews/<template-id>/001.webp`. Search reuses verified local previews and fetches missing pages on demand. Older multi-image releases may need a one-time ZIP download to generate all pages. If retrieval fails, the match stays in the ranking with a `preview_error`.
+Each template ID occurs once in the selected `catalog.json` and once in its matching `search-index.sqlite3`. Both use the last component of `items/<type>/<template-id>` as the ID. Copies of the same ID may live in different locations across repositories. If an older catalog lists several paths for an ID, search keeps its highest-scoring match before applying the result limit.
+
+Search results include a page count in `pages` when known and ordered local image paths in `previews` when available. After ranking, previews and selected templates use local files and caches first, then the configured personal Dev Dataset if present, then the official Dataset. Each lookup uses the same template ID in that repository's own browse index. A missing entry, failed download or invalid package lets the next source supply the complete set.
+
+The [Hugging Face layout](DX-hf-command/designx-dataset-release/references/file-formats.md#published-bundle-layout) keeps up to 4,000 template positions per numbered shard. Dev and official shard numbers are independent. The root browse row points to the ZIP and first WebP, including the shard prefix when present. Older multi-image releases may need a one-time ZIP download to generate all pages. If retrieval fails, the match stays in the ranking with a `preview_error`.
 
 Use `dx clone` to initialize missing library records and `dx sync-local` to request updated official data. [Retrieval instructions](classify-design-figure/SKILL.md#retrieve) · [DesignX Dataset](https://huggingface.co/datasets/AIXIO/DesignX)
 

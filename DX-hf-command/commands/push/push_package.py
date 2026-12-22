@@ -9,14 +9,15 @@ import shutil
 import sqlite3
 from tempfile import TemporaryDirectory
 
-from clone.clone_records import DEFAULT_SOURCE, HUB, RECORDS, parse_source
+from clone.clone_records import DEFAULT_SOURCE, HUB, OFFICIAL_RECORDS, RECORDS, parse_source
 from dataset_platform import choose_platform
-from iteration import is_relative_path, require
-from preview_paths import row_preview_names
+from iteration import is_relative_path, read_object, require
+from preview_paths import asset_prefix, row_preview_names
 from pull.catalog_merge import read_snapshot
 from pull.log_merge import read_log
 from pull.pull_records import encoded, install, locked_workspace, repo_url, selected_source
 from .push_records import check_workspace_base, prepare_submission_log
+from .shards import MANIFEST, validate_manifest
 
 
 BROWSE = 'browse/templates.json'
@@ -106,7 +107,16 @@ def preserve_log_headers(original, target, expected_head):
 
 def row_assets(row):
     yield row['download']
-    yield from row_preview_names(row)
+    yield from row_preview_names(row, allow_shards=True, legacy_shards=False)
+
+
+def retired_indexes(previous, staged):
+    """Remove only the generated indexes for a shard with no remaining active templates."""
+    if previous is None:
+        return set()
+    current = read_object((staged / MANIFEST).read_text(encoding='utf-8'))
+    retired = {group['path'] for group in previous['shards']} - {group['path'] for group in current['shards']}
+    return {folder + name for folder in retired for name in (*OFFICIAL_RECORDS, *INDEXES)}
 
 
 def retained_files(api, repo, head, rows, local, remote):
@@ -127,14 +137,14 @@ def retained_files(api, repo, head, rows, local, remote):
     return retained
 
 
-def stage_package(directory, staged, from_workspace, previous):
+def stage_package(directory, staged, from_workspace, previous, previous_manifest=None):
     from .package_files import validate_package
     from .stage_workspace import stage_workspace
 
     if from_workspace:
-        stage_workspace(directory, staged, previous.values())
+        stage_workspace(directory, staged, previous.values(), previous_manifest=previous_manifest)
     else:
-        for name in validate_package(directory, existing_rows=previous.values()):
+        for name in validate_package(directory, existing_rows=previous.values(), previous_manifest=previous_manifest):
             dest = staged / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(directory / name, dest)
@@ -142,14 +152,14 @@ def stage_package(directory, staged, from_workspace, previous):
 
 def push_package(directory, repo=None, path=None, expected_parent=None, prior_folders=()):
     from .package_files import validate_package
-    from huggingface_hub import CommitOperationAdd, HfApi, get_token
+    from huggingface_hub import CommitOperationAdd, CommitOperationDelete, HfApi, get_token
     from huggingface_hub.errors import RepositoryNotFoundError
 
     directory = Path(directory).expanduser().absolute()
     require(directory.is_dir() and not directory.is_symlink(), 'Supply a DesignX workspace or prepared template package directory.')
     require(expected_parent is None or re.fullmatch(r'[0-9a-f]{40}', expected_parent),
             '--expected-parent requires the full personal Dataset commit SHA.')
-    from_workspace = not any((directory / name).exists() for name in INDEXES)
+    from_workspace = not any((directory / name).exists() for name in (*INDEXES, MANIFEST))
     choose_platform(directory, 'hf', repo)
     token = get_token()
     require(token, 'Run `hf auth login` on this machine and retry `dx push`.')
@@ -188,23 +198,32 @@ def push_package(directory, repo=None, path=None, expected_parent=None, prior_fo
             head = info.sha
             staged_for_new_repo = True
         require(isinstance(head, str) and re.fullmatch(r'[0-9a-f]{40}', head), 'Could not pin the personal Dataset head.')
-        headers = remote_entries(api, repo_id, head, folder, (*RECORDS, *INDEXES, 'README.md'))
+        headers = remote_entries(api, repo_id, head, folder, (*RECORDS, *INDEXES, MANIFEST, 'README.md'))
         for group in (RECORDS, INDEXES):
             found = set(group) & headers.keys()
             require(not found or found == set(group), 'Incomplete existing records or browse indexes at the target path.')
         previous = browse_rows(download(api, repo_id, head, headers[BROWSE])) if BROWSE in headers else {}
+        previous_manifest = None
+        if MANIFEST in headers:
+            require(BROWSE in headers, 'Missing browse indexes for the existing shard manifest.')
+            prior = download(api, repo_id, head, headers[MANIFEST])
+            previous_manifest = read_object(prior.read_text(encoding='utf-8'))
+            validate_manifest(previous_manifest, previous.values())
+        else:
+            require(not any(asset_prefix(row.get('download')) for row in previous.values()),
+                    'Existing sharded paths require a pinned shards.json.')
 
         if not staged_for_new_repo:
-            stage_package(directory, staged, from_workspace, previous)
-        elif from_workspace and previous:
+            stage_package(directory, staged, from_workspace, previous, previous_manifest)
+        elif from_workspace and (previous or previous_manifest is not None):
             # Another publisher populated the Dataset while we were staging.
             shutil.rmtree(staged)
             staged.mkdir()
-            stage_package(directory, staged, from_workspace, previous)
+            stage_package(directory, staged, from_workspace, previous, previous_manifest)
         if from_workspace and (expected_parent is None or expected_parent == head):
             check_workspace_base(repo_id, head, '' if folder == '.' else folder, directory, staged, scratch,
                                  'catalog.json' in headers)
-        names = validate_package(staged, existing_rows=previous.values())
+        names = validate_package(staged, existing_rows=previous.values(), previous_manifest=previous_manifest)
         if 'README.md' in names and (folder != '.' or 'README.md' in headers):
             names = [name for name in names if name != 'README.md']
         rows = browse_rows(staged / BROWSE)
@@ -221,7 +240,8 @@ def push_package(directory, repo=None, path=None, expected_parent=None, prior_fo
                     previous[item]['source_path'],
                     f'The package would drop hosted template {item}. Record its removal or carry it forward.')
         hashes = {name: local_hashes(staged / name) for name in names}
-        paths = set(names)
+        obsolete = retired_indexes(previous_manifest, staged)
+        paths = set(names) | obsolete
         paths.update(name for row in rows.values() for name in row_assets(row))
         remote = remote_entries(api, repo_id, head, folder, sorted(paths))
         retained = retained_files(api, repo_id, head, rows, hashes, remote)
@@ -232,18 +252,22 @@ def push_package(directory, repo=None, path=None, expected_parent=None, prior_fo
                     'The personal branch moved. Rebuild the package against its new head and retry.')
             additive = preserve_catalog(api, repo_id, head, headers, staged, scratch, deletions)
             if not pinned:
-                old_assets = [n for n in changed if n in remote and n.startswith(('bundles/', 'previews/'))]
+                old_assets = [n for n in changed if n in remote
+                              and n.removeprefix(asset_prefix(n)).startswith(('bundles/', 'previews/'))]
                 require(additive and not old_assets and all(rows[k] == v for k, v in previous.items()),
                         'This upload revises existing content. Prepare it against the target head and pass --expected-parent.')
             additions = [CommitOperationAdd(path_in_repo=str(PurePosixPath(folder) / n), path_or_fileobj=staged / n)
                          for n in changed]
+            removals = [CommitOperationDelete(path_in_repo=str(PurePosixPath(folder) / n))
+                        for n in sorted(obsolete & remote.keys())]
             commit = api.create_commit(repo_id=repo_id, repo_type='dataset', revision=branch, parent_commit=head,
-                                       operations=additions, commit_message='Upload DesignX template package')
+                                       operations=additions + removals, commit_message='Upload DesignX template package')
             revision = commit.oid
             require(isinstance(revision, str) and re.fullmatch(r'[0-9a-f]{40}', revision),
                     'Could not verify the new personal commit SHA.')
             verified = remote_entries(api, repo_id, revision, folder, sorted(paths))
-            require(all(n in verified and same_blob(verified[n], digest) for n, digest in hashes.items())
+            require(obsolete.isdisjoint(verified)
+                    and all(n in verified and same_blob(verified[n], digest) for n, digest in hashes.items())
                     and all(n in verified and verified[n].blob_id == old.blob_id for n, old in retained.items()),
                     f'Package verification failed at {repo_id}@{revision}.')
         if from_workspace:

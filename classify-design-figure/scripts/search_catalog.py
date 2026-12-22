@@ -335,6 +335,27 @@ def iter_matches(args, catalog, get_metadata):
                                 }
 
 
+def ranked_matches(matches, limit, excluded):
+    """Keep the best match for each ID even in older catalogs with multiple paths."""
+    if limit <= 0:
+        return []
+
+    def rank(row):
+        return -row["score"], row["skill_path"]
+
+    best = {}
+    for row in matches:
+        item = template_key(row["skill_path"])
+        if item in excluded or (item in best and rank(best[item]) <= rank(row)):
+            continue
+        best[item] = row
+        # Keep memory bounded on broad queries. A later, better path can re-enter.
+        if len(best) >= 2 * limit:
+            top = heapq.nsmallest(limit, best.values(), key=rank)
+            best = {template_key(match["skill_path"]): match for match in top}
+    return heapq.nsmallest(limit, best.values(), key=rank)
+
+
 def main():
     parser = argparse.ArgumentParser()
     source = parser.add_mutually_exclusive_group(required=True)
@@ -382,12 +403,7 @@ def main():
             index = open_search_index(catalog_path, hashlib.sha256(catalog_bytes).hexdigest())
             get_metadata = partial(read_metadata, library, index=index)
     try:
-        matches = iter_matches(args, catalog, get_metadata)
-        if excluded:
-            matches = (row for row in matches if template_key(row["skill_path"]) not in excluded)
-        results = heapq.nsmallest(
-            max(args.limit, 0), matches, key=lambda item: (-item["score"], item["skill_path"]),
-        )
+        results = ranked_matches(iter_matches(args, catalog, get_metadata), args.limit, excluded)
     finally:
         if index is not None:
             index.close()

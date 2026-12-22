@@ -7,13 +7,14 @@ import re
 import stat
 import zipfile
 
-from clone.clone_records import RECORDS, validate
+from clone.clone_records import DEFAULT_SOURCE, OFFICIAL_RECORDS, RECORDS, validate, validate_catalog_index
 from iteration import read_object, require
 from portable_files import checked_child, is_portable_path, portable_path_key
 from preview_paths import preview_path, row_preview_names, validate_preview
 from pull.catalog_merge import read_snapshot
 from pull.log_merge import read_log
 from templates import asset_sha256, matches, TEMPLATE_ID
+from .shards import MANIFEST, prefix, validate_manifest
 
 
 BROWSE = ('browse/templates.json', 'browse/templates.json.gz', 'browse/templates.parquet')
@@ -170,20 +171,80 @@ def is_dataset_card(path):
     return False
 
 
-def validate_package(directory, *, existing_rows=()):
+def shard_rows(rows, sequences):
+    """Group sorted root rows and make asset paths relative to each shard catalog."""
+    grouped = {}
+    for row in rows:
+        folder = prefix(sequences[row['id']])
+        grouped.setdefault(folder, []).append({
+            **row, 'download': row['download'].removeprefix(folder), 'preview': row['preview'].removeprefix(folder),
+        })
+    return grouped
+
+
+def author_add(operation):
+    return operation['op'] == 'add' and not any(
+        key in operation for key in ('source', 'discussion_url', 'applied_commit'))
+
+
+def validate_official_sources(metadata, sequences):
+    # Staging precedes the first asset commit. Once bound, every item needs a valid pin.
+    if 'designx_item_sources' not in metadata:
+        return
+    sources = metadata['designx_item_sources']
+    require(isinstance(sources, dict) and sources.keys() == sequences.keys(),
+            'Official source overrides must cover the active template IDs.')
+    for item, sequence in sequences.items():
+        source = sources[item]
+        require(isinstance(source, dict) and source.get('repo_id') == DEFAULT_SOURCE
+                and matches(source.get('revision'), '[0-9a-f]{40}')
+                and source.get('path') == prefix(sequence) + 'catalog.json',
+                f'{item}: invalid official shard source.')
+
+
+def validate_shard_indexes(directory, rows, sequences, catalog):
+    names = []
+    for folder, subset in shard_rows(rows, sequences).items():
+        for name in (*OFFICIAL_RECORDS, *BROWSE):
+            staged_file(directory, folder + name)
+            names.append(folder + name)
+        shard = directory / folder
+        require(browse_rows(shard) == subset, f'{folder}browse indexes differ from the root inventory.')
+        validate_catalog_index(shard)
+        snapshot = read_snapshot(shard)
+        expected = {row['id']: catalog.items[row['id']] for row in subset}
+        require(snapshot.items == expected, f'{folder}catalog or search documents differ from the root.')
+    return names
+
+
+def validate_package(directory, *, existing_rows=(), previous_manifest=None, official=False, indexes_only=False):
     """Return only checked local files. Unchanged remote assets may be omitted from a staged update."""
     directory = Path(directory)
     require(directory.is_dir() and not directory.is_symlink(), 'Expected a regular staging directory.')
-    names = [*RECORDS, *BROWSE]
+    names = [*(OFFICIAL_RECORDS if official else RECORDS), *BROWSE]
     for name in names:
         staged_file(directory, name)
-    validate(directory)
+    if official:
+        validate_catalog_index(directory)
+        operations = []
+    else:
+        validate(directory)
+        _, operations = read_log(directory)
     catalog = read_snapshot(directory)
-    _, operations = read_log(directory)
     latest = {op['item_id']: op for op in operations}
     existing = {row['id']: row for row in existing_rows}
+    rows = browse_rows(directory)
+    manifest = staged_file(directory, MANIFEST, optional=previous_manifest is None and not official)
+    if manifest:
+        data = read_object(manifest.read_text(encoding='utf-8'))
+        validate_manifest(data, rows, previous_manifest)
+        sequences = data['sequence_by_id']
+        if official:
+            require(sequences.keys() == catalog.items.keys(), 'Official shard inventory must cover the entire catalog.')
+            validate_official_sources(catalog.catalog['_meta'], sequences)
+        names.append(MANIFEST)
     seen = set()
-    for row in browse_rows(directory):
+    for row in rows:
         require(isinstance(row, dict) and set(row) == set(COLUMNS), 'Invalid browse row.')
         item = row['id']
         require(matches(item, TEMPLATE_ID) and item not in seen and item in catalog.items,
@@ -197,9 +258,10 @@ def validate_package(directory, *, existing_rows=()):
         previous = existing.get(item)
         unchanged = previous == row
         legacy = f'previews/{item}.webp'
-        require(row['download'] == f'bundles/{item}.zip' and
-                (row['preview'] == preview_path(item, 1) or (unchanged and row['preview'] == legacy)),
-                f'{item}: incorrect download or preview path.')
+        if not manifest:
+            require(row['download'] == f'bundles/{item}.zip' and
+                    (row['preview'] == preview_path(item, 1) or (unchanged and row['preview'] == legacy)),
+                    f'{item}: incorrect download or preview path.')
         require(type(row['bytes']) is int and row['bytes'] > 0 and type(row['pages']) is int and row['pages'] > 0
                 and matches(row['sha256'], '[0-9a-f]{64}'), f'{item}: invalid size, page count or ZIP digest.')
         require(row['orientation'] in ('portrait', 'landscape', 'square', 'mixed')
@@ -208,9 +270,19 @@ def validate_package(directory, *, existing_rows=()):
         if 'content_keywords' in document:
             require(row['keywords'] == list(dict.fromkeys(document['content_keywords'])),
                     f'{item}: browse keywords differ from the search index.')
+        if manifest and document.get('image_geometry'):
+            geometry = document['image_geometry']
+            require(isinstance(geometry, list) and len(geometry) == row['pages']
+                    and all(isinstance(page, dict) and 'orientation' in page for page in geometry),
+                    f'{item}: browse page count or geometry differs from the search index.')
+            orientations = {page['orientation'] for page in geometry}
+            require(row['orientation'] == (orientations.pop() if len(orientations) == 1 else 'mixed'),
+                    f'{item}: browse orientation differs from the search index.')
         if item in latest:
             require(latest[item]['op'] == 'add' and latest[item].get('path') == path,
                     f'{item}: browse entry differs from the latest operation.')
+        if indexes_only:
+            continue
         # A preview-only migration keeps the previous ZIP and its verified digest.
         migrated = previous == {**row, 'preview': legacy}
         bundle = staged_file(directory, row['download'], optional=unchanged or migrated)
@@ -220,11 +292,17 @@ def validate_package(directory, *, existing_rows=()):
             except zipfile.BadZipFile as error:
                 raise ValueError(f'{item}: invalid ZIP or member CRC.') from error
             names.append(row['download'])
-        for name in row_preview_names(row):
+        for name in row_preview_names(row, allow_shards=bool(manifest)):
             preview = staged_file(directory, name, optional=unchanged)
             if preview is not None:
                 validate_preview(preview)
                 names.append(name)
+    for item, operation in latest.items():
+        require(not author_add(operation) or item in seen, f'{item}: author addition missing from the browse index.')
+    if manifest:
+        require(rows == sorted(rows, key=lambda row: (row['type'], row['title'], row['id'])),
+                'Expected browse rows sorted by type, title and ID.')
+        names.extend(validate_shard_indexes(directory, rows, sequences, catalog))
     card = staged_file(directory, 'README.md', optional=True)
     if card is not None and is_dataset_card(card):
         names.append('README.md')

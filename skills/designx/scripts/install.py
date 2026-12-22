@@ -28,6 +28,8 @@ CHECKOUT_FILES = (
     "classify-design-figure/scripts/library_paths.py",
     "classify-design-figure/scripts/search_catalog.py",
     "classify-design-figure/scripts/search_previews.py",
+    "classify-design-figure/scripts/template_sources.py",
+    "classify-design-figure/scripts/retrieve_template.py",
     "skills/designx/scripts/preview_paths.py",
     "skills/designx/scripts/dataset_platform.py",
     "skills/designx/scripts/first_use.py",

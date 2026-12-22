@@ -29,6 +29,19 @@ def portable_path_key(name):
     return unicodedata.normalize('NFC', name).casefold()
 
 
+def template_paths_by_id(paths):
+    """A logical catalog has one path per template ID, across all categories."""
+    by_id = {}
+    for path in paths:
+        if not is_portable_path(path):
+            raise ValueError(f'Invalid relative template path: {path!r}')
+        item = portable_path_key(path.rsplit('/', 1)[-1])
+        if item in by_id:
+            raise ValueError(f'Duplicate template ID {item}: {by_id[item]} and {path}')
+        by_id[item] = path
+    return by_id
+
+
 def checked_child(root, name):
     """Return a portable child path without traversing symlinks or Windows junctions."""
     if not is_portable_path(name):

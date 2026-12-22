@@ -3,26 +3,30 @@
 import re
 
 
-def asset_prefix(name):
+def asset_prefix(name, *, legacy_shards=True):
     """Return only a safe shard prefix. Callers verify the complete asset name."""
-    match = re.match(r'shards/[0-9a-f]+/', name) if isinstance(name, str) else None
+    pattern = r'shards/[0-9a-f]+/' if legacy_shards else r'shards/[1-9][0-9]*/'
+    match = re.match(pattern, name) if isinstance(name, str) else None
     return match[0] if match else ''
 
 
-def bundle_path_matches(name, item):
-    return name == f'{asset_prefix(name)}bundles/{item}.zip'
+def bundle_path_matches(name, item, *, legacy_shards=True):
+    prefix = asset_prefix(name, legacy_shards=legacy_shards)
+    return name == f'{prefix}bundles/{item}.zip'
 
 
 def preview_path(item, page):
     return f'previews/{item}/{page:03d}.webp'
 
 
-def row_preview_names(row, *, allow_shards=False):
+def row_preview_names(row, *, allow_shards=False, legacy_shards=True):
     """List the files actually hosted by a browse row, including legacy covers."""
     item = row['id']
+    prefix = asset_prefix(row['preview'], legacy_shards=legacy_shards) if allow_shards else ''
+    if allow_shards and 'download' in row and row['download'] != f'{prefix}bundles/{item}.zip':
+        raise ValueError(f'{item}: inconsistent download and preview paths.')
     if row['preview'] == f'previews/{item}.webp':
         return [row['preview']]
-    prefix = asset_prefix(row['preview']) if allow_shards else ''
     if row['preview'] != prefix + preview_path(item, 1):
         raise ValueError(f'{item}: incorrect preview path.')
     return [prefix + preview_path(item, page) for page in range(1, row['pages'] + 1)]

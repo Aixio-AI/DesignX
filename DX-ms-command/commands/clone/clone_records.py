@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'skills' / 'designx
 
 from dataset_platform import choose_platform
 from workspace_lock import archive_lock
-from portable_files import install_new, is_portable_path, portable_path_key, sqlite_read_uri
+from portable_files import install_new, sqlite_read_uri, template_paths_by_id
 from fetch_catalog import DEFAULT_SOURCE, HUB, download_record, parse_source
 from iteration import is_relative_path, read_object, require
 
@@ -90,18 +90,12 @@ def catalog_paths(catalog):
     metadata = catalog.get('_meta')
     require(isinstance(metadata, dict) and metadata.get('schema_version') == '5.0',
             'Expected DesignX catalog schema version 5.0.')
-    paths = set()
-    keys = set()
+    paths = []
 
     def collect(nodes, remaining):
         require(isinstance(nodes, list), 'Invalid DesignX catalog tree.')
         if remaining == 0:
-            for path in nodes:
-                require(is_portable_path(path), f'Invalid relative template path: {path!r}')
-                key = portable_path_key(path)
-                require(key not in keys, f'Duplicate or colliding template path: {path!r}')
-                keys.add(key)
-                paths.add(path)
+            paths.extend(nodes)
             return
         for child in nodes:
             require(isinstance(child, dict) and len(child) == 1, 'Invalid DesignX catalog facet.')
@@ -110,7 +104,7 @@ def catalog_paths(catalog):
     for kind, children in catalog.items():
         if kind != '_meta':
             collect(children, 6)
-    return paths
+    return set(template_paths_by_id(paths).values())
 
 
 def validate_operations(path):

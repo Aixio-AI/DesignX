@@ -105,11 +105,11 @@ Keep `catalog.json`, `search-index.sqlite3` and `operations.json` together in th
 
 ## Retrieve a template before generating
 
-For designs that use templates, follow the selected checkout's [catalog search and template retrieval](../../classify-design-figure/SKILL.md#retrieve). This is the default unless the user [declines references](#generate-directly-from-the-brief). **Search the complete selected catalog and rank by fit regardless of download status.** Reuse verified local files for each candidate and fetch missing files on demand from its recorded source. Review the reference images and [show the ranked templates with their previews in chat](#recommendation-choices) before the user selects a template for generation.
+For designs that use templates, follow the selected checkout's [catalog search and template retrieval](../../classify-design-figure/SKILL.md#retrieve). This is the default unless the user [declines references](#generate-directly-from-the-brief). **Search the complete selected catalog and rank by fit regardless of download status.** After ranking, resolve each candidate locally first, then in the configured personal Dev Dataset, then in the official Dataset. Review the reference images and [show the ranked templates with their previews in chat](#recommendation-choices) before the user selects a template for generation.
 
 **Search for visual sources as well as written information.** When a real company, product, person, or place is the subject of a design, follow [brief research](../../classify-design-figure/SKILL.md#research-the-brief) before recommending templates or rendering. Use targeted image searches or official galleries to find relevant visuals, such as a company logo or product photo. Incorporate verified visuals where they help communicate the brief, and match the layout to their intended role.
 
-If the user already names an exact template ID or path, retrieve that template directly. Once the template is known, read its complete `SKILL.en.md` and use its design instructions to adapt the brief before invoking image generation. If retrieval fails and the user still wants a template, report the result and pause template-guided generation.
+For a confirmed choice or an exact template ID or path, run `python dx retrieve TEMPLATE_ID_OR_SKILL_PATH` from the checkout. Use `--directory PATH` for a different selected library and `--local-only` for offline requests. Read the complete `SKILL.en.md` in the returned `directory` and use its design instructions to adapt the brief before invoking image generation. If retrieval fails and the user still wants a template, report the result and pause template-guided generation.
 
 ## Choose the workflow
 

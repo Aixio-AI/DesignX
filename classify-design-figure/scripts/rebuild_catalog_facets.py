@@ -10,7 +10,7 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
-from library_paths import archive_lock, checked_child, configure_utf8, template_directory
+from library_paths import archive_lock, checked_child, configure_utf8, template_directory, template_paths_by_id
 
 
 def fail(message):
@@ -107,9 +107,10 @@ def run(args):
     catalog = load_json(catalog_path)
     source_schema = catalog.get("_meta", {}).get("schema_version")
     entries = list(catalog_entries(catalog))
-    paths = [entry[-1] for entry in entries]
-    if len(paths) != len(set(paths)):
-        fail("a Template Skill path appears more than once in the source catalog")
+    try:
+        template_paths_by_id(entry[-1] for entry in entries)
+    except ValueError as error:
+        fail(str(error))
 
     meta = catalog.get("_meta", {})
     meta["schema_version"] = "5.0"
@@ -178,7 +179,7 @@ def run(args):
         "mode": "apply" if args.apply else "dry-run",
         "source_schema": source_schema,
         "target_schema": "5.0",
-        "template_paths": len(paths),
+        "template_paths": len(entries),
         "subject_nodes": dict(sorted(used_subjects.items(), key=lambda item: (-item[1], norm(item[0])))),
         "visual_style_nodes": dict(sorted(used_styles.items(), key=lambda item: (-item[1], norm(item[0])))),
         "color_palette_nodes": dict(sorted(used_palettes.items(), key=lambda item: (-item[1], norm(item[0])))),

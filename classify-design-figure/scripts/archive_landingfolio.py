@@ -38,14 +38,14 @@ from archive_designkit_aixio import (
 )
 from archive_template import (
     asset_digest_from_hashes,
+    catalog_templates,
     existing_hash,
-    iter_skill_paths,
     load_json,
     norm,
     validate_record,
 )
 from backfill_visual_facets import palette_bucket
-from library_paths import archive_lock, checked_child, configure_utf8, metadata_files, template_directory
+from library_paths import archive_lock, checked_child, configure_utf8, metadata_files, template_directory, template_key
 
 
 # The source set is locally verified and contains legitimate long-page captures.
@@ -837,7 +837,7 @@ def load_groups(source_root, manifest_path):
 
 
 def scan_library(library, catalog):
-    catalog_paths = set(iter_skill_paths({key: value for key, value in catalog.items() if key != "_meta"}))
+    catalog_paths = catalog_templates(catalog)
     digest_to_path = {}
     metadata_by_path = {}
     leaf_counts = Counter()
@@ -854,9 +854,9 @@ def scan_library(library, catalog):
             metadata["subject"], metadata["visual_styles"][0], metadata["color_palettes"][0],
         )
         leaf_counts[key] += 1
-        if skill_path not in catalog_paths:
+        if template_key(skill_path) not in catalog_paths:
             ensure_catalog_path(catalog, metadata, skill_path)
-            catalog_paths.add(skill_path)
+            catalog_paths[template_key(skill_path)] = skill_path
             repairs += 1
     return catalog_paths, digest_to_path, metadata_by_path, leaf_counts, repairs
 
@@ -1021,6 +1021,11 @@ def run(args, library):
     vocab, prepared, duplicates, over_limit, max_leaf_size = prepare_records(
         results, catalog, digest_to_path, leaf_counts, ocr_index,
     )
+    for item in prepared:
+        key = template_key(item["skill_path"])
+        if key in catalog_paths:
+            raise ValueError(f"Verify the existing template ID {key} at {catalog_paths[key]}.")
+        catalog_paths[key] = item["skill_path"]
     summary = summarize(
         "apply" if args.apply else "dry-run", rows, groups, results, failures,
         prepared, duplicates, over_limit, max_leaf_size, repairs, verification,
@@ -1077,7 +1082,6 @@ def run(args, library):
                     library, item["record"], item["images"], item["digest"],
                 )
                 ensure_catalog_path(catalog, metadata, skill_path)
-                catalog_paths.add(skill_path)
                 digest_to_path[item["digest"]] = skill_path
                 metadata_by_path[skill_path] = metadata
                 status = "created" if was_created else "repaired"

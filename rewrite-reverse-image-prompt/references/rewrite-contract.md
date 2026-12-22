@@ -2,6 +2,8 @@
 
 Use this reference for meaning-preserving copy rewriting, visual refinement, and the final audit. Apply the visual mode defined in [SKILL.md](../SKILL.md#visual-refinement).
 
+This contract applies only to one-off rewritten prompts. For a reusable DesignX template, follow [the template authoring workflow](../SKILL.md) instead.
+
 ## Contents
 
 - [Priority order](#priority-order)

@@ -12,6 +12,11 @@ if __name__ == "__main__":
     from stdio_utf8 import configure_utf8
 
     configure_utf8()
+    if sys.argv[1:2] == ["retrieve"]:
+        sys.path.insert(0, str(root / "classify-design-figure" / "scripts"))
+        from retrieve_template import main
+        raise SystemExit(main(sys.argv[2:]))
+
     if len(sys.argv) > 1 and sys.argv[1] in {"doctor", "tools", "tool", "mcp", "search"}:
         from host_tools import main
         raise SystemExit(main(sys.argv[1:]))
@@ -23,6 +28,7 @@ if __name__ == "__main__":
     if not args or args[0] in ("--help", "-h"):
         print("dx [--platform hf|ms] COMMAND ...   hf = Hugging Face, ms = ModelScope")
         print("dx doctor | search | tools | tool | mcp    Local tools and optional MCP server")
+        print("dx retrieve ID_OR_PATH    Retrieve a selected template from local files, Dev or upstream")
         args = ["--help"]
     sys.argv = [str(program), *args]
     runpy.run_path(str(program), run_name="__main__")

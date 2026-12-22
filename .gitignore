@@ -6,6 +6,8 @@
 /bundles/
 /previews/
 /browse/
+/shards/
+/shards.json
 
 # Local DesignX state and archive staging
 /.designx/

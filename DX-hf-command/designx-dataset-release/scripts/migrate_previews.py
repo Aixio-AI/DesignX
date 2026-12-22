@@ -14,7 +14,8 @@ from clone.clone_records import DEFAULT_SOURCE, HUB
 from iteration import read_object, require
 from preview_paths import preview_path, row_preview_names, save_preview, validate_preview
 from push.package_files import BROWSE, COLUMNS, browse_rows, validate_bundle
-from push.push_package import local_hashes, same_blob
+from push.push_package import local_hashes, remote_entries, same_blob
+from push.shards import MANIFEST, validate_manifest
 from push.stage_workspace import write_browse
 from templates import TEMPLATE_ID, matches
 
@@ -53,21 +54,34 @@ def stage_template(target, revision, row, old_entry):
 
 def stage(api, revision, target):
     index = fetch(revision, BROWSE[0])
-    published = inventory(api, revision, 'browse')
+    published = remote_entries(api, DEFAULT_SOURCE, revision, '.', (BROWSE[0], MANIFEST))
     require(BROWSE[0] in published and same_blob(published[BROWSE[0]], local_hashes(index)),
             'Browse inventory hash differs from the pinned revision.')
     rows = json.loads(index.read_bytes())
-    require(isinstance(rows, list) and rows, 'Expected the official browse inventory.')
-    entries = inventory(api, revision, 'previews')
-    seen, pending, obsolete = set(), [], []
+    require(isinstance(rows, list) and (rows or MANIFEST in published), 'Expected the official browse inventory.')
+    seen = set()
     for row in rows:
         require(isinstance(row, dict) and set(row) == set(COLUMNS), 'Unexpected browse columns.')
         item = row['id']
         require(matches(item, TEMPLATE_ID) and item not in seen, 'Invalid or duplicate template ID.')
         seen.add(item)
-        require(type(row['pages']) is int and row['pages'] > 0 and row['download'] == f'bundles/{item}.zip'
+        require(type(row['pages']) is int and row['pages'] > 0
                 and matches(row['source_path'], rf'items/[a-z0-9]+(?:-[a-z0-9]+)*/{item}'),
-                f'{item}: invalid page count or bundle path.')
+                f'{item}: invalid page count or source path.')
+        if MANIFEST not in published:
+            require(row['download'] == f'bundles/{item}.zip',
+                    f'{item}: expected an unsharded bundle path without a shard manifest.')
+    if MANIFEST in published:
+        # Sequential shards already use numbered previews and have no root previews/ directory.
+        manifest = fetch(revision, MANIFEST)
+        require(same_blob(published[MANIFEST], local_hashes(manifest)),
+                'Shard manifest hash differs from the pinned revision.')
+        validate_manifest(read_object(manifest.read_text(encoding='utf-8')), rows)
+        return [], []
+    entries = inventory(api, revision, 'previews')
+    pending, obsolete = [], []
+    for row in rows:
+        item = row['id']
         for name in row_preview_names(row):
             require(name in entries and getattr(entries[name], 'blob_id', None), f'Missing preview: {name}.')
         if row['preview'] == preview_path(item, 1):

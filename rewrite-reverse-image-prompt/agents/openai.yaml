@@ -1,4 +1,4 @@
 interface:
-  display_name: "Rewrite Reverse Image Prompt"
-  short_description: "Rewrite copy and refine visuals with fictional identities"
-  default_prompt: "Use $rewrite-reverse-image-prompt to inspect every page of a multi-page presentation and establish shared decisions before rewriting any page, then create one standalone prompt per page that preserves meaning and recognizable art direction, rewrites all copy, tastefully improves visual presentation unless faithful reconstruction is requested, changes numeric values plausibly and consistently across pages, replaces identities and logos consistently with fictional ones, uses fictional placeholders for visible contact text, keeps existing QR elements as model-generated decorative patterns with no URL, scan requirement, or original-pixel overlay by default, and applies the 50/50 English-or-Chinese rule once when a Chinese template has no requested language."
+  display_name: "DesignX Visual Template Author"
+  short_description: "Turn a visual reference into a reusable design skill"
+  default_prompt: "Use $rewrite-reverse-image-prompt to turn these reference images into a reusable English SKILL.en.md for new topics, with precise layouts, content adaptation and generation instructions."

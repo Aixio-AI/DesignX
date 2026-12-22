@@ -5,6 +5,7 @@ from importlib.util import find_spec
 from io import BytesIO
 import json
 from pathlib import Path
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -14,6 +15,13 @@ from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def catalog_branch(paths):
+    children = paths
+    for facet in ('blue', 'flat', 'Shenzhen', 'travel', 'advertising', 'event'):
+        children = [{facet: children}]
+    return children
 
 
 def make_library(library, repo):
@@ -40,10 +48,7 @@ def make_library(library, repo):
         metadata = {'reference_assets': refs, 'id': folder.name, 'sha256': digest}
         (folder / 'metadata.json').write_bytes(json.dumps(metadata).encode())
 
-    children = paths
-    for facet in ('blue', 'flat', 'Shenzhen', 'travel', 'advertising', 'event'):
-        children = [{facet: children}]
-    catalog = json.dumps({'_meta': {'schema_version': '5.0'}, 'poster': children}).encode()
+    catalog = json.dumps({'_meta': {'schema_version': '5.0'}, 'poster': catalog_branch(paths)}).encode()
     (library / 'catalog.json').write_bytes(catalog)
     with closing(sqlite3.connect(library / 'search-index.sqlite3')) as db, db:
         db.execute('CREATE TABLE header (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
@@ -73,6 +78,7 @@ class PreviewPackageTest(unittest.TestCase):
         from PIL import Image
         from test_dataset_platform import LocalDatasets
         sys.path.insert(0, str(ROOT / f'DX-{platform}-command/commands'))
+        from clone.clone_records import validate_catalog_index
         from push.package_files import browse_rows, validate_package
         from push.push_package import DEFAULT_SOURCE, push_package
         from push.stage_workspace import stage_workspace
@@ -88,6 +94,21 @@ class PreviewPackageTest(unittest.TestCase):
             root = Path(tmp)
             library = root / 'library'
             multi, single = make_library(library, DEFAULT_SOURCE)
+
+            # Both records agree on every path and on the hash, but two types share one template ID.
+            duplicate = shutil.copytree(library, root / 'duplicate')
+            other = f'items/other/{multi}'
+            catalog = json.loads((duplicate / 'catalog.json').read_bytes())
+            catalog['other'] = catalog_branch([other])
+            raw = json.dumps(catalog).encode()
+            (duplicate / 'catalog.json').write_bytes(raw)
+            with closing(sqlite3.connect(duplicate / 'search-index.sqlite3')) as db, db:
+                db.execute('INSERT INTO templates VALUES (?, ?)', (other, '{}'))
+                db.execute("UPDATE header SET value = ? WHERE key = 'catalog_sha256'",
+                           (hashlib.sha256(raw).hexdigest(),))
+            with self.assertRaisesRegex(ValueError, 'Duplicate template ID'):
+                validate_catalog_index(duplicate)
+
             hub = Dataset(root)
             hub.create_repo('tester/DesignX-dev')
             if platform == 'hf':
@@ -99,23 +120,39 @@ class PreviewPackageTest(unittest.TestCase):
                 offline = patch.multiple(ms_hub, ModelScopeApi=lambda **kw: hub,
                                          get_token=lambda: hub.token, download_file=hub.download)
             with offline:
+                if platform == 'hf':
+                    self.exercise_hf_update(root, hub, sharded=True)
+                    self.exercise_hf_update(root, hub, sharded=False)
                 uploaded = push_package(library)
                 expected = [f'previews/{multi}/001.webp', f'previews/{multi}/002.webp', f'previews/{single}/001.webp']
-                self.assertCountEqual([n for n in uploaded['uploaded'] if n.startswith('previews/')], expected)
+                prefix = 'shards/1/' if platform == 'hf' else ''
+                published = [prefix + name for name in expected]
+                self.assertCountEqual([n for n in uploaded['uploaded'] if n.startswith(prefix + 'previews/')], published)
                 package = root / uploaded['revision']
                 rows = {row['id']: row for row in browse_rows(package)}
-                self.assertEqual((rows[multi]['preview'], rows[multi]['pages']), (expected[0], 2))
+                self.assertEqual((rows[multi]['preview'], rows[multi]['pages']), (published[0], 2))
                 self.assertEqual(rows[multi]['orientation'], 'mixed')
-                for name, size in zip(expected, [(560, 280), (210, 420), (210, 420)]):
+                if platform == 'hf':
+                    self.assertEqual(json.loads((package / 'shards.json').read_bytes())['sequence_by_id'],
+                                     {multi: 1, single: 2})
+                    self.assertCountEqual(validate_package(package), uploaded['uploaded'])
+                    relative = {row['id']: row for row in browse_rows(package / prefix)}
+                    self.assertEqual(relative[multi]['preview'], expected[0])
+                    self.assertEqual(relative[multi]['download'], f'bundles/{multi}.zip')
+                    self.assertEqual(rows[multi]['download'], prefix + relative[multi]['download'])
+                    self.assertNotIn('operations.json', [p.name for p in (package / prefix).iterdir()])
+                for name, size in zip(published, [(560, 280), (210, 420), (210, 420)]):
                     with Image.open(package / name) as preview:
                         self.assertEqual((preview.format, preview.size), ('WEBP', size))
                 self.assertEqual(push_package(library)['status'], 'up-to-date')
-                (package / expected[1]).unlink()
+                (package / published[1]).unlink()
                 with self.assertRaisesRegex(ValueError, '002.webp'):
                     validate_package(package)
                 with self.assertRaisesRegex(ValueError, '002.webp'):
                     push_package(library)
 
+            if platform == 'hf':
+                rows = relative
             legacy = {**rows[multi], 'preview': f'previews/{multi}.webp'}
             previous = [legacy, rows[single]]
             migration = root / 'migrated'
@@ -130,6 +167,85 @@ class PreviewPackageTest(unittest.TestCase):
             validate_package(partial, existing_rows=previous)
             with self.assertRaisesRegex(ValueError, 'preview path'):
                 validate_package(partial, existing_rows=[rows[single]])
+
+    def exercise_hf_update(self, root, hub, *, sharded):
+        from push.package_files import browse_rows, validate_package
+        from push.push_package import DEFAULT_SOURCE, push_package
+        from push.stage_workspace import stage_workspace, write_json
+
+        layout = 'sequential' if sharded else 'flat'
+        repo = 'tester/' + layout
+        hub.create_repo(repo)
+        library, seed = root / layout, root / (layout + '-seed')
+        multi, single = make_library(library, DEFAULT_SOURCE)
+        log = library / 'operations.json'
+        ledger = json.loads(log.read_bytes())
+        pending = ledger['operations'].pop()
+        write_json(log, ledger)
+        stage_workspace(library, seed, [], sharded=sharded)
+        if sharded:
+            # Simulate a retired final slot without creating thousands of templates.
+            data = json.loads((seed / 'shards.json').read_bytes())
+            data['sequence_by_id'][multi] = 3999
+            data['shards'][0]['last_sequence'] = 4000
+            write_json(seed / 'shards.json', data)
+        push_package(seed, repo=repo)
+        self.assertEqual(push_package(library, repo=repo)['status'], 'up-to-date')
+        ledger = json.loads(log.read_bytes())
+        ledger['operations'].append({**pending, 'round': 2})
+        write_json(log, ledger)
+        result = push_package(library, repo=repo)
+        package = root / result['revision']
+        folder = 'shards/2/' if sharded else ''
+        self.assertCountEqual([n for n in result['uploaded'] if n.endswith(('.zip', '.webp'))],
+                              [f'{folder}bundles/{single}.zip', f'{folder}previews/{single}/001.webp'])
+        self.assertEqual(push_package(library, repo=repo)['revision'], result['revision'])
+        if not sharded:
+            self.assertFalse((package / 'shards.json').exists())
+            return
+
+        data = json.loads((package / 'shards.json').read_bytes())
+        self.assertEqual(data['sequence_by_id'], {multi: 3999, single: 4001})
+        self.assertEqual([row['id'] for row in browse_rows(package / folder)], [single])
+        invalid = root / 'invalid'
+        shutil.copytree(package, invalid)
+        data['sequence_by_id'][multi] = 1
+        write_json(invalid / 'shards.json', data)
+        validate_package(invalid)  # Only the pinned previous manifest can detect the renumbering.
+        with self.assertRaisesRegex(ValueError, 'sequence'):
+            push_package(invalid, repo=repo)
+        shutil.copyfile(package / 'shards.json', invalid / 'shards.json')
+        shutil.copytree(package / 'shards/1/browse', invalid / 'shards/2/browse', dirs_exist_ok=True)
+        with self.assertRaisesRegex(ValueError, 'shards/2/browse'):
+            push_package(invalid, repo=repo)
+        self.assertEqual(hub.dataset_info(repo).sha, result['revision'])
+
+        # Editing only the instructions and logging a new event must refresh the original slot.
+        from operations import append_entries
+        ledger = json.loads(log.read_bytes())
+        path = f'items/poster/{multi}'
+        (library / path / 'SKILL.en.md').write_text('Updated', encoding='utf-8')
+        append_entries(ledger, [{'op': 'add', 'item_id': multi, 'path': path,
+                                 'event_id': '12345678-1234-4567-89ab-123456789abc'}],
+                       '2026-12-21T00:00:00Z', official=False)
+        write_json(log, ledger)
+        changed = push_package(library, repo=repo)
+        self.assertIn(f'shards/1/bundles/{multi}.zip', changed['uploaded'])
+        self.assertEqual(json.loads((root / changed['revision'] / 'shards.json').read_bytes())['sequence_by_id'],
+                         {multi: 3999, single: 4001})
+
+        sys.path.insert(0, str(ROOT / 'classify-design-figure/remove-template/scripts'))
+        from remove_template import remove
+        remove(library, single, dry_run=False)
+        after = root / push_package(library, repo=repo)['revision']
+        retired = json.loads((after / 'shards.json').read_bytes())
+        self.assertEqual(retired['sequence_by_id'], {multi: 3999})
+        self.assertEqual(retired['last_sequence'], 4001)
+        self.assertEqual([row['id'] for row in browse_rows(after)], [multi])
+        self.assertFalse((after / 'shards/2/catalog.json').exists())
+        self.assertFalse((after / 'shards/2/browse/templates.json').exists())
+        self.assertTrue((after / f'shards/2/bundles/{single}.zip').is_file())
+        self.assertEqual(push_package(library, repo=repo)['status'], 'up-to-date')
 
 
 if __name__ == '__main__':

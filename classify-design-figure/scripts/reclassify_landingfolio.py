@@ -31,7 +31,7 @@ from archive_template import (
     validate_record,
 )
 
-from library_paths import archive_lock, checked_child, configure_utf8, metadata_files, template_directory
+from library_paths import archive_lock, checked_child, configure_utf8, metadata_files, template_directory, template_paths_by_id
 
 
 BRAND_SUBJECT_PATTERN = re.compile(
@@ -158,6 +158,7 @@ def metadata_record(metadata, catalog_meta):
 
 
 def rebuild_catalog(catalog, metadata_by_path):
+    template_paths_by_id(metadata_by_path)
     meta = json.loads(json.dumps(catalog["_meta"], ensure_ascii=False))
     rebuilt = {"_meta": meta}
     used = defaultdict(set)

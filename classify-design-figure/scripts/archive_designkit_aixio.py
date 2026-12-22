@@ -27,10 +27,10 @@ from archive_template import (
     TEMPLATE_SKILL_FILENAME,
     asset_digest,
     asset_names,
+    catalog_templates,
     existing_hash,
     facet_values,
     find_or_add,
-    iter_skill_paths,
     load_json,
     make_skill,
     norm,
@@ -41,7 +41,7 @@ from archive_template import (
 )
 from backfill_visual_facets import aggregate_images, choose_palettes
 from taxonomy_rules import retag_metadata
-from library_paths import archive_lock, checked_child, configure_utf8, metadata_files, template_directory
+from library_paths import archive_lock, checked_child, configure_utf8, metadata_files, template_directory, template_key
 
 
 ImageFile.LOAD_TRUNCATED_IMAGES = True
@@ -939,7 +939,7 @@ def run(args, library):
     candidates_path = state_dir / "candidate-records.jsonl"
     state_path = state_dir / "state.json"
     previous = load_report(report_path)
-    catalog_paths = set(iter_skill_paths({key: value for key, value in catalog.items() if key != "_meta"}))
+    catalog_paths = catalog_templates(catalog)
 
     digest_to_path = {}
     metadata_by_path = {}
@@ -951,9 +951,9 @@ def run(args, library):
         digest = existing_hash(library, skill_path, metadata)
         if digest:
             digest_to_path.setdefault(digest, skill_path)
-        if skill_path not in catalog_paths:
+        if template_key(skill_path) not in catalog_paths:
             ensure_catalog_path(catalog, metadata, skill_path)
-            catalog_paths.add(skill_path)
+            catalog_paths[template_key(skill_path)] = skill_path
             repaired_at_start += 1
 
     backup_path = None
@@ -989,9 +989,9 @@ def run(args, library):
         if prior and prior.get("status") in {"created", "duplicate", "repaired"} and isinstance(prior_path, str):
             metadata = metadata_by_path.get(prior_path)
             if metadata and (library / prior_path).is_dir():
-                if prior_path not in catalog_paths:
+                if template_key(prior_path) not in catalog_paths:
                     ensure_catalog_path(catalog, metadata, prior_path)
-                    catalog_paths.add(prior_path)
+                    catalog_paths[template_key(prior_path)] = prior_path
                     summary["catalog_repairs"] += 1
                 summary["resumed_skips"] += 1
                 continue
@@ -1012,6 +1012,9 @@ def run(args, library):
                         skill_path = duplicate_path
                         summary["duplicates"] += 1
                     else:
+                        item = f"tpl-{digest[:20]}"
+                        if item in catalog_paths:
+                            raise ValueError(f"Verify the existing template ID {item} at {catalog_paths[item]}.")
                         record, fields, size = build_record(entry, images, metrics)
                         record = vocab.canonicalize(record)
                         append_jsonl(candidate_handle, {
@@ -1025,7 +1028,7 @@ def run(args, library):
                         })
                         skill_path, metadata, created = create_item(library, record, images, digest)
                         ensure_catalog_path(catalog, metadata, skill_path)
-                        catalog_paths.add(skill_path)
+                        catalog_paths[item] = skill_path
                         digest_to_path[digest] = skill_path
                         metadata_by_path[skill_path] = metadata
                         status = "created" if created else "repaired"

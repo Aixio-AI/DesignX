@@ -17,12 +17,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @unittest.skipUnless(all(find_spec(name) for name in ('huggingface_hub', 'pyarrow', 'PIL')), 'Missing package tools')
 class MigrationTest(unittest.TestCase):
-    def test_official_previews(self):
+    def run_offline(self, mode):
         # Isolate the two platforms' same-named command modules.
-        run = subprocess.run([sys.executable, '-B', __file__, '--offline'], capture_output=True, timeout=45)
+        run = subprocess.run([sys.executable, '-B', __file__, mode], capture_output=True, timeout=45)
         self.assertEqual(run.returncode, 0, run.stderr)
 
-    def exercise(self):
+    def test_official_previews(self):
+        self.run_offline('--offline')
+
+    def test_sequential_shards_require_no_migration(self):
+        self.run_offline('--sharded')
+
+    def exercise(self, *, sharded=False):
         import huggingface_hub as hf
         from PIL import Image
         from test_preview_package import make_library
@@ -37,17 +43,20 @@ class MigrationTest(unittest.TestCase):
             root = Path(tmp)
             source, workspace, output = root / 'official', root / 'library', root / 'stage'
             multi, single = make_library(workspace, DEFAULT_SOURCE)
-            stage_workspace(workspace, source, [])
+            stage_workspace(workspace, source, [], sharded=sharded)
             rows = browse_rows(source)
-            for row in rows:
-                cover = source / row['preview']
-                row['preview'] = f"previews/{row['id']}.webp"
-                cover.rename(source / row['preview'])
-                shutil.rmtree(cover.parent)
-            (source / BROWSE[0]).write_text(json.dumps(rows), encoding='utf-8')
             head, new = 'a' * 40, 'b' * 40
             hub = Mock()
             hub.dataset_info.return_value.sha = head
+
+            def headers(repo, paths, revision, **kwargs):
+                self.assertEqual((repo, revision), (DEFAULT_SOURCE, hub.dataset_info.return_value.sha))
+                for name in paths:
+                    if (source / name).is_file():
+                        size, _, oid = local_hashes(source / name)
+                        yield SimpleNamespace(path=name, size=size, blob_id=oid)
+
+            hub.get_paths_info.side_effect = headers
 
             def tree(repo, path_in_repo, **kwargs):
                 self.assertEqual(repo, DEFAULT_SOURCE)
@@ -64,6 +73,27 @@ class MigrationTest(unittest.TestCase):
                 self.assertNotIn(filename, [f'bundles/{single}.zip', f'previews/{multi}.webp'])
                 return source / filename
 
+            if sharded:
+                with patch.multiple(hf, HfApi=lambda **kwargs: hub, hf_hub_download=download):
+                    self.assertEqual(migrate(head, output, do_publish=True)['status'], 'up-to-date')
+                    rows[0]['preview'] = rows[0]['preview'].replace('shards/1/', 'shards/2/')
+                    (source / BROWSE[0]).write_text(json.dumps(rows), encoding='utf-8')
+                    with self.assertRaises(ValueError):
+                        migrate(head, output, do_publish=True)
+                    (source / 'shards.json').unlink()
+                    with self.assertRaisesRegex(ValueError, 'without a shard manifest'):
+                        migrate(head, output, do_publish=True)
+                hub.list_repo_tree.assert_not_called()
+                hub.create_commit.assert_not_called()
+                self.assertFalse(output.exists())
+                return
+
+            for row in rows:
+                cover = source / row['preview']
+                row['preview'] = f"previews/{row['id']}.webp"
+                cover.rename(source / row['preview'])
+                shutil.rmtree(cover.parent)
+            (source / BROWSE[0]).write_text(json.dumps(rows), encoding='utf-8')
             expected = [f'previews/{single}/001.webp', f'previews/{multi}/001.webp', f'previews/{multi}/002.webp']
 
             def commit(repo_id, revision, parent_commit, operations, **kwargs):
@@ -141,7 +171,7 @@ class MigrationTest(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    if sys.argv[-1] == '--offline':
-        MigrationTest().exercise()
+    if sys.argv[-1] in ('--offline', '--sharded'):
+        MigrationTest().exercise(sharded=sys.argv[-1] == '--sharded')
     else:
         unittest.main()

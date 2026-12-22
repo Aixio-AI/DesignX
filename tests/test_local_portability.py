@@ -1,8 +1,8 @@
 """Offline exercises for a non-UTF-8 host and a shared DesignX checkout."""
-from contextlib import closing
+from contextlib import closing, redirect_stdout
 import hashlib
 from importlib.util import find_spec
-from io import BytesIO
+from io import BytesIO, StringIO
 import json
 import os
 from pathlib import Path
@@ -128,6 +128,54 @@ class LocalPortabilityTest(unittest.TestCase):
             batch = [match['skill_path'] for match in data['results']]
             self.assertEqual(batch, paths[start:start + 2])
             seen.extend(batch)
+
+    def test_rank_one_path_per_id_before_limit(self):
+        item = 'tpl-' + 'a' * 20
+        first, second, best = (f'items/{kind}/{item}' for kind in ('b', 'c', 'z'))
+        other = 'items/d/tpl-' + 'b' * 20
+        self.make_catalog([second, first, other, best])
+        with closing(sqlite3.connect(self.library / 'search-index.sqlite3')) as db, db:
+            db.execute('UPDATE templates SET document=? WHERE path=?',
+                       ('{"content_keywords":["station","skyline"]}', best))
+
+        def search(query, *args):
+            data = self.cli(SCRIPTS / 'search_catalog.py', '--catalog', self.catalog,
+                            '--no-previews', '--query', query, '--limit', 2, *args, stdlib=True)
+            return [row['skill_path'] for row in data['results']]
+
+        self.assertEqual(search('station'), [first, other])
+        self.assertEqual(search('station skyline'), [best, other])
+        self.assertEqual(search('station skyline', '--exclude', second), [other])
+
+    def test_archive_checks_same_id_in_other_category_before_writing(self):
+        with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]):
+            from archive_template import archive, asset_digest
+        image = self.library / 'page.png'
+        image.write_bytes(b'ordered reference')
+        images = [(image.name, image)]
+        digest = asset_digest(images)
+        original = 'items/advertisement/tpl-' + digest[:20]
+        self.make_catalog([original])
+        raw = self.catalog.read_bytes()
+
+        def add():
+            archive(self.library, images, {'type': 'Poster'}, None, None, None)
+
+        with self.assertRaisesRegex(SystemExit, 'already exists'):
+            add()
+        folder = self.library / original
+        folder.mkdir(parents=True)
+        record = {'sha256_schema': 'designx-assets-v1', 'sha256': digest[:20] + '0' * 44}
+        (folder / 'metadata.json').write_bytes(json.dumps(record).encode())
+        with self.assertRaisesRegex(SystemExit, 'Conflicting image digests'):
+            add()
+        record['sha256'] = digest
+        (folder / 'metadata.json').write_bytes(json.dumps(record).encode())
+        with redirect_stdout(StringIO()) as output:
+            add()
+        self.assertEqual(json.loads(output.getvalue()), {'status': 'duplicate', 'skill_path': original})
+        self.assertEqual(self.catalog.read_bytes(), raw)
+        self.assertFalse((self.library / 'items/poster').exists())
 
     def test_repeat_recommendations_do_not_recycle_favorites(self):
         paths = [f'items/poster/tpl-{n:020x}' for n in range(23)]

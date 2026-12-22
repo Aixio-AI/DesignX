@@ -131,6 +131,9 @@ class LocalDatasets:
         sha = self.snapshot(repo_id, commit_message)
         for op in operations:
             destination = self.root / sha / op.path_in_repo
+            if type(op).__name__ == 'CommitOperationDelete':
+                destination.unlink()
+                continue
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(op.path_or_fileobj, destination)
         return SimpleNamespace(oid=sha)

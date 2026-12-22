@@ -91,6 +91,13 @@ def read_snapshot(directory):
 
 
 def build_catalog(metadata, base, local, remote, items):
+    routes = (route for route in dict.fromkeys((*local.branches, *remote.branches))
+              if route not in base.branches or (route in local.branches and route in remote.branches))
+    return catalog_tree(metadata, items, routes)
+
+
+def catalog_tree(metadata, items, routes=()):
+    """Build the seven-level tree for a snapshot, optionally retaining empty branches."""
     catalog = {'_meta': metadata}
     branches = {}
 
@@ -104,9 +111,8 @@ def build_catalog(metadata, base, local, remote, items):
             branches[route] = children
         return branches[route]
 
-    for route in dict.fromkeys((*local.branches, *remote.branches)):
-        if route not in base.branches or (route in local.branches and route in remote.branches):
-            branch(route)
+    for route in routes:
+        branch(route)
     for route, path, _ in items.values():
         leaf = branch(route)
         leaf.append(path)
@@ -128,15 +134,33 @@ def write_merged(output, catalog, items, header, local, remote):
             json.dump(catalog, f, indent=2, ensure_ascii=False)
             f.write('\n')
 
+    documents = ((path, json.dumps(doc, ensure_ascii=False, separators=(',', ':')))
+                 for _, path, doc in items.values())
+    write_index(output, documents, header)
+
+
+def write_index(output, documents, header):
+    """Write a fresh search index bound to the exact catalog bytes in output."""
     header = dict(header, catalog_sha256=hashlib.sha256((output / CATALOG).read_bytes()).hexdigest())
     with closing(sqlite3.connect(output / INDEX)) as db:
         db.execute('CREATE TABLE header (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
         db.execute('CREATE TABLE templates (path TEXT PRIMARY KEY, document TEXT NOT NULL) WITHOUT ROWID')
-        db.executemany('INSERT INTO header VALUES (?, ?)', header.items())
-        db.executemany('INSERT INTO templates VALUES (?, ?)', (
-            (path, json.dumps(doc, ensure_ascii=False, separators=(',', ':'))) for _, path, doc in items.values()
-        ))
+        db.executemany('INSERT INTO header VALUES (?, ?)', sorted(header.items()))
+        db.executemany('INSERT INTO templates VALUES (?, ?)', documents)
         db.commit()
+
+
+def copy_index(output, snapshot, items):
+    """Keep the exact search document text when splitting a release or binding its asset sources."""
+    uri = sqlite_read_uri(snapshot.directory / INDEX, immutable=True)
+    with closing(sqlite3.connect(uri, uri=True)) as db:
+        def documents():
+            for path in sorted(path for _, path, _ in items.values()):
+                row = db.execute('SELECT document FROM templates WHERE path=?', (path,)).fetchone()
+                require(row is not None, f'Index missing template: {path}')
+                yield path, row[0]
+
+        write_index(output, documents(), snapshot.header)
 
 
 def merge_catalog(base_dir, local_dir, remote_dir, output_dir, *, same_asset=None):
