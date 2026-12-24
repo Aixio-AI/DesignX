@@ -15,6 +15,7 @@ from clone.clone_records import (
     validate_catalog_index,
 )
 from dataset_platform import choose_platform
+from shard_sources import fetch_manifest, load_local_manifest, manifest_name, strip_item_sources
 from iteration import require
 from pull.catalog_merge import read_snapshot
 from pull.log_merge import read_log
@@ -165,13 +166,18 @@ def sync_local(directory, *, base_revision=None, dry_run=False, expected_upstrea
             added = sorted(read_snapshot(output).items)
             removed, revised = [], []
 
+        strip_item_sources(output)
         if not has_author_log:
             (output / 'operations.json').write_bytes(encoded(empty_author_log(origin)))
         updated = [name for name in (OFFICIAL_RECORDS if has_author_log else RECORDS)
                    if not (directory / name).is_file()
                    or not filecmp.cmp(directory / name, output / name, shallow=False)]
+        manifest = fetch_manifest(DEFAULT_SOURCE, upstream, api=api)
+        if manifest is not None and manifest != load_local_manifest(directory, DEFAULT_SOURCE):
+            updated.append(manifest_name(DEFAULT_SOURCE))
         if not dry_run:
-            install(directory, output, origin, record_sync=False)
+            install(directory, output, origin, record_sync=False,
+                    manifests=[manifest] if manifest is not None else [])
         return {
             'status': 'dry-run' if dry_run else 'merged' if updated else 'up-to-date',
             'directory': str(directory), 'source': origin, 'base_revision': baseline, 'updated': updated,

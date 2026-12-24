@@ -13,6 +13,7 @@ import colorsys
 import json
 import math
 import sys
+import unicodedata
 from pathlib import Path
 from typing import Iterable
 
@@ -30,8 +31,10 @@ def collect(paths: Iterable[str]) -> list[Path]:
     for raw in paths:
         path = Path(raw).expanduser()
         if path.is_dir():
-            files.extend(p for p in sorted(path.iterdir(), key=lambda p: p.name)
-                         if p.suffix.lower() in SUPPORTED and p.is_file() and not p.is_symlink())
+            # Match archive_template.source_images ordering, including nested pages.
+            pages = (p for p in path.rglob("*")
+                     if p.suffix.lower() in SUPPORTED and p.is_file() and not p.is_symlink())
+            files.extend(sorted(pages, key=lambda p: unicodedata.normalize("NFC", p.relative_to(path).as_posix())))
         elif path.is_file() and path.suffix.lower() in SUPPORTED:
             files.append(path)
         else:

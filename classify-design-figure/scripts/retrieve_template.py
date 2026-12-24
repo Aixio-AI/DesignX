@@ -8,7 +8,8 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from archive_template import iter_skill_paths
-from library_paths import archive_lock, checked_child, configure_utf8, local_skill_paths, template_directory
+from library_paths import (archive_lock, checked_child, configure_utf8, has_render_files,
+                           local_skill_paths, template_directory)
 import search_previews as assets
 from template_sources import ROOT, TemplateSources
 
@@ -27,9 +28,7 @@ def local_template(root, item, preferred):
             if not local or not checked_child(folder, "SKILL.en.md").read_text(encoding="utf-8-sig").strip():
                 continue
             metadata, images = local
-            if metadata.get("rendering_method") == "python" and not all(
-                    checked_child(folder, name).is_file()
-                    for name in ("scripts/reference_plot.py", "references/example_data.json")):
+            if not has_render_files(folder, metadata):
                 continue
             assets.check_identity(metadata, images)
             return {"skill_path": path, "directory": str(folder), "source": "local"}

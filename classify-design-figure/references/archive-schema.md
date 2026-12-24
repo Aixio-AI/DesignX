@@ -2,7 +2,7 @@
 
 ## Candidate JSON
 
-Create one candidate per visual:
+Create one candidate per visual. This complete example reuses the vocabulary from the catalog example below. For a new library, copy its `_meta` into an otherwise empty catalog. The sample template path illustrates the tree after archiving.
 
 ```json
 {
@@ -17,7 +17,7 @@ Create one candidate per visual:
   "domain_path": [],
   "subject_path": [],
   "secondary_purposes": ["Product Feature Introduction"],
-  "content_keywords": ["apple_iphone", "product_cutout", "feature_callout"],
+  "content_keywords": ["apple_iphone", "product_cutout", "feature_callouts"],
   "content": "An Apple iPhone product poster pairs a device hero with feature callouts.",
   "structure": {
     "forms": ["hero_layout", "stacked_sections"],
@@ -30,15 +30,26 @@ Create one candidate per visual:
     {"facet": "type", "term": "Poster", "action": "reuse", "canonical": "Poster"},
     {"facet": "scenario", "term": "E-commerce & Retail Marketing", "action": "reuse", "canonical": "E-commerce & Retail Marketing"},
     {"facet": "purpose", "term": "Product Promotion & Sales", "action": "reuse", "canonical": "Product Promotion & Sales"},
+    {"facet": "purpose", "term": "Product Feature Introduction", "action": "reuse", "canonical": "Product Feature Introduction"},
     {"facet": "domain", "term": "Consumer Electronics", "action": "reuse", "canonical": "Consumer Electronics"},
     {"facet": "subject", "term": "Apple iPhone", "action": "reuse", "canonical": "Apple iPhone"},
     {"facet": "visual_style", "term": "Modern", "action": "reuse", "canonical": "Modern"},
-    {"facet": "color_palette", "term": "Blue", "action": "reuse", "canonical": "Blue"}
+    {"facet": "color_palette", "term": "Blue", "action": "reuse", "canonical": "Blue"},
+    {"facet": "color_palette", "term": "Monochrome", "action": "reuse", "canonical": "Monochrome"},
+    {"facet": "content_keywords", "term": "apple_iphone", "action": "reuse", "canonical": "apple_iphone"},
+    {"facet": "content_keywords", "term": "product_cutout", "action": "reuse", "canonical": "product_cutout"},
+    {"facet": "content_keywords", "term": "feature_callouts", "action": "reuse", "canonical": "feature_callouts"},
+    {"facet": "structure", "term": "hero_layout", "action": "reuse", "canonical": "hero_layout"},
+    {"facet": "structure", "term": "stacked_sections", "action": "reuse", "canonical": "stacked_sections"},
+    {"facet": "style", "term": "photorealistic", "action": "reuse", "canonical": "photorealistic"},
+    {"facet": "style", "term": "high_contrast", "action": "reuse", "canonical": "high_contrast"}
   ]
 }
 ```
 
 Require `type`, `scenario`, `purpose`, `domain`, `subject`, `visual_styles`, `color_palettes`, `content_keywords`, `content`, `structure`, `style`, and complete `vocabulary_decisions`. `visual_styles` contains 1–2 labels; `color_palettes` contains 1–3. Detailed tags use English `snake_case` and must not contain pinyin.
+
+Use `"generation_ready": false` for reference-only templates. An English Skill containing only a placeholder such as `TODO` or `TBD` is automatically marked this way. Supply complete design instructions and verify the template before enabling generation.
 
 For Web/Mobile UI, `subject` is a reusable service or functional category such as `Kafka Consulting Services`, `Customer Feedback Software`, or `Payment Card Issuing Platform`. Do not store the source company, brand, client, or site name in `subject` or `subject_path`; keep it only in `content` as provenance.
 
@@ -69,14 +80,14 @@ Use `_meta` as the only reserved root key. Every other root key is a Type. Catal
     "vocabulary": {
       "type": ["Poster"],
       "scenario": ["E-commerce & Retail Marketing"],
-      "purpose": ["Product Promotion & Sales"],
+      "purpose": ["Product Promotion & Sales", "Product Feature Introduction"],
       "domain": ["Consumer Electronics"],
-      "subject": ["Apple iPhone"],
+      "subject": ["Apple iPhone", "Smartphone"],
       "visual_style": ["Modern"],
-      "color_palette": ["Blue"],
-      "content_keywords": [],
-      "structure": [],
-      "style": []
+      "color_palette": ["Blue", "Monochrome"],
+      "content_keywords": ["apple_iphone", "product_cutout", "feature_callouts"],
+      "structure": ["hero_layout", "stacked_sections"],
+      "style": ["photorealistic", "high_contrast"]
     },
     "aliases": {
       "subject": {"苹果手机": "Apple iPhone", "手机": "Smartphone"}

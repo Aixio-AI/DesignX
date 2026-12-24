@@ -14,7 +14,8 @@ from pull.log_merge import read_log
 from pull.pull_records import local_copy
 from templates import TEMPLATE_ID
 
-from .package_files import BROWSE, COLUMNS, FACETS, staged_file, stream_hash, validate_identity
+from .package_files import (BROWSE, COLUMNS, FACETS, author_add, require_pyarrow,
+                            staged_file, stream_hash, validate_identity)
 
 
 def orientations(geometry):
@@ -22,43 +23,16 @@ def orientations(geometry):
     return next(iter(values)) if len(values) == 1 else 'mixed'
 
 
-def template_row(workspace, target, item, route, path, document, *, legacy=None):
-    require(re.fullmatch(r'items/[a-z0-9]+(?:-[a-z0-9]+)*/' + TEMPLATE_ID, path),
-            f'Invalid template archive path: {path}')
-    metadata_name = f'{path}/metadata.json'
-    metadata_file = staged_file(workspace, metadata_name, optional=True)
-    if metadata_file is None and legacy is not None:
-        return legacy
-    require(metadata_file is not None, f'{item}: archive required for publication at {path}.')
-    metadata = read_object(metadata_file.read_text(encoding='utf-8'))
-    refs = metadata.get('reference_assets')
-    require(isinstance(refs, list) and refs and all(is_portable_path(name) for name in refs)
-            and len(set(map(portable_path_key, refs))) == len(refs), f'{item}: invalid reference_assets in metadata.json.')
-    assets = [f'{path}/assets/{name}' for name in refs]
-    sources = [staged_file(workspace, name, optional=legacy is not None) for name in assets]
-    if legacy is not None:
-        # A partial cache must not replace the published row or its original ZIP.
-        if None in sources:
-            return legacy
-        require(len(refs) == legacy['pages'], f'{item}: inconsistent page count for preview migration.')
-        hashes = []
-        for source in sources:
-            with source.open('rb') as stream:
-                hashes.append(stream_hash(stream))
-        validate_identity(item, metadata, hashes)
+def matches_browse(previous, route, path, document):
+    geometry = document.get('image_geometry')
+    keywords = document.get('content_keywords', previous['keywords'])
+    return (previous['source_path'] == path and tuple(previous[key] for key in FACETS) == route
+            and list(dict.fromkeys(keywords)) == previous['keywords']
+            and (not geometry or (previous['pages'] == len(geometry)
+                                  and previous['orientation'] == orientations(geometry))))
 
-    preview_name = preview_path(item, 1)
-    (target / preview_name).parent.mkdir()
-    geometry = []
-    for page, source in enumerate(sources, 1):
-        orientation = save_preview(source, target / preview_path(item, page))
-        geometry.append({'orientation': orientation})
-    if legacy is not None:
-        return {**legacy, 'preview': preview_name}
 
-    members = [f'{path}/SKILL.en.md', metadata_name, *assets]
-    if metadata.get('rendering_method') == 'python':
-        members.extend([f'{path}/scripts/reference_plot.py', f'{path}/references/example_data.json'])
+def write_bundle(workspace, target, item, members):
     bundle_name = f'bundles/{item}.zip'
     bundle = target / bundle_name
     with ZipFile(bundle, 'w') as archive:
@@ -70,22 +44,74 @@ def template_row(workspace, target, item, route, path, document, *, legacy=None)
                 shutil.copyfileobj(source, out)
     with bundle.open('rb') as source:
         digest = stream_hash(source)
+    return {'download': bundle_name, 'bytes': bundle.stat().st_size, 'sha256': digest}
+
+
+def template_row(workspace, target, item, route, path, document, *, previous=None, authored=False):
+    if previous is not None and not matches_browse(previous, route, path, document):
+        previous = None
+    migrate = previous is not None and previous['preview'] == f'previews/{item}.webp'
+    if previous is not None and not (authored or migrate):
+        return previous
+    require(re.fullmatch(r'items/[a-z0-9]+(?:-[a-z0-9]+)*/' + TEMPLATE_ID, path),
+            f'Invalid template archive path: {path}')
+    metadata_name = f'{path}/metadata.json'
+    metadata_file = staged_file(workspace, metadata_name, optional=True)
+    if metadata_file is None and previous is not None:
+        return previous
+    require(metadata_file is not None, f'{item}: archive required for publication at {path}.')
+    metadata = read_object(metadata_file.read_text(encoding='utf-8'))
+    refs = metadata.get('reference_assets')
+    require(isinstance(refs, list) and refs and all(is_portable_path(name) for name in refs)
+            and len(set(map(portable_path_key, refs))) == len(refs), f'{item}: invalid reference_assets in metadata.json.')
+    assets = [f'{path}/assets/{name}' for name in refs]
+    sources = [staged_file(workspace, name, optional=migrate) for name in assets]
+    members = [f'{path}/SKILL.en.md', metadata_name, *assets]
+    if metadata.get('rendering_method') == 'python':
+        members.extend([f'{path}/scripts/reference_plot.py', f'{path}/references/example_data.json'])
+    if migrate:
+        # A partial legacy cache can migrate its previews without replacing the original ZIP.
+        if None in sources:
+            return previous
+        if any(staged_file(workspace, name, optional=True) is None for name in members):
+            authored = False
+        require(len(refs) == previous['pages'], f'{item}: inconsistent page count for preview migration.')
+        hashes = []
+        for source in sources:
+            with source.open('rb') as stream:
+                hashes.append(stream_hash(stream))
+        validate_identity(item, metadata, hashes)
+
+    # A browse row does not include the instructions, description or optional plotting files.
+    # Rebuild local author archives deterministically, even without a new log event.
+    bundle = None
+    if previous is None or authored:
+        bundle = write_bundle(workspace, target, item, members)
+        if previous is not None and bundle['sha256'] == previous['sha256'] and bundle['bytes'] == previous['bytes']:
+            (target / bundle['download']).unlink()
+            if not migrate:
+                return previous
+            bundle = None
+
+    preview_name = preview_path(item, 1)
+    (target / preview_name).parent.mkdir()
+    geometry = []
+    for page, source in enumerate(sources, 1):
+        orientation = save_preview(source, target / preview_path(item, page))
+        geometry.append({'orientation': orientation})
+    if bundle is None:
+        return {**previous, 'preview': preview_name}
     return {
         'id': item, 'title': route[4], **dict(zip(FACETS, route)),
         'orientation': orientations(metadata.get('image_geometry') or geometry),
         'keywords': list(dict.fromkeys(document.get('content_keywords', metadata.get('content_keywords', [])))),
-        'preview': preview_name, 'download': bundle_name, 'bytes': bundle.stat().st_size, 'pages': len(refs),
-        'sha256': digest, 'source_path': path,
+        'preview': preview_name, 'download': bundle['download'], 'bytes': bundle['bytes'],
+        'pages': len(refs), 'sha256': bundle['sha256'], 'source_path': path,
     }
 
 
 def write_browse(target, rows):
-    try:
-        import pyarrow as pa
-        import pyarrow.parquet as pq
-    except ImportError as error:
-        raise ValueError('Install pyarrow to generate the DesignX browse indexes.') from error
-
+    pa, pq = require_pyarrow()
     rows.sort(key=lambda row: (row['type'], row['title'], row['id']))
     (target / 'browse').mkdir()
     raw = (json.dumps(rows, ensure_ascii=False, separators=(',', ':')) + '\n').encode('utf-8')
@@ -99,13 +125,13 @@ def write_browse(target, rows):
 
 def stage_workspace(workspace, target, existing_rows):
     """Snapshot the three records and package new and changed author templates."""
+    require_pyarrow()
     local_copy(workspace, target)
     catalog = read_snapshot(target)
     _, operations = read_log(target)
     latest = {operation['item_id']: operation for operation in operations}
     existing = {row['id']: row for row in existing_rows}
-    author_adds = {item for item, operation in latest.items() if operation['op'] == 'add'
-                   and not any(key in operation for key in ('source', 'discussion_url', 'applied_commit'))}
+    author_adds = {item for item, operation in latest.items() if author_add(operation)}
     for item in sorted(author_adds):
         require(item in catalog.items and latest[item]['path'] == catalog.items[item][1],
                 f'{item}: catalog path differs from the latest add operation.')
@@ -121,18 +147,10 @@ def stage_workspace(workspace, target, existing_rows):
         previous = existing.get(item)
         if previous is None and item not in author_adds:
             continue
-        if previous is not None:
-            geometry = document.get('image_geometry')
-            keywords = document.get('content_keywords', previous['keywords'])
-            if (previous['source_path'] == path and tuple(previous[key] for key in FACETS) == route
-                    and list(dict.fromkeys(keywords)) == previous['keywords']
-                    and (not geometry or (previous['pages'] == len(geometry)
-                                          and previous['orientation'] == orientations(geometry)))):
-                if previous['preview'] == f'previews/{item}.webp':
-                    previous = template_row(workspace, target, item, route, path, document, legacy=previous)
-                rows.append(previous)
-                continue
-        rows.append(template_row(workspace, target, item, route, path, document))
+        if item in author_adds and 'event_id' in latest[item] and 'published_at' not in latest[item]:
+            previous = None
+        rows.append(template_row(workspace, target, item, route, path, document,
+                                 previous=previous, authored=item in author_adds))
 
     write_browse(target, rows)
     if rows and not existing:

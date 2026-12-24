@@ -7,10 +7,13 @@ const count = document.querySelector('output');
 const approveAll = document.getElementById('approve-all');
 const saveStatus = document.getElementById('save-status');
 const retrySave = document.getElementById('retry-save');
+const reloadSelection = document.getElementById('reload-selection');
+const exportButton = document.getElementById('export');
+const conflict = document.getElementById('conflict');
 let version = null;
 let saveTimer;
 let saving = false;
-let pending = false;
+let dirty = false;
 
 function updateCount() {
   const accepted = controls.filter(({select}) => select.value === 'accepted').length;
@@ -20,8 +23,8 @@ function updateCount() {
 for (const {select, reason, input} of controls) {
   select.value = '';
   input.value = '';
-  select.disabled = Boolean(saveStatus);
   select.addEventListener('change', () => {
+    input.value = '';
     reason.hidden = !select.value;
     updateCount();
     queueSave();
@@ -29,7 +32,15 @@ for (const {select, reason, input} of controls) {
   input.addEventListener('input', () => queueSave(250));
 }
 updateCount();
-approveAll.disabled = Boolean(saveStatus) || controls.length === 0;
+
+function setEditable(enabled) {
+  for (const {select, input} of controls) {
+    select.disabled = input.disabled = !enabled;
+  }
+  approveAll.disabled = !enabled || controls.length === 0;
+  exportButton.disabled = !enabled || dirty;
+}
+
 approveAll.addEventListener('click', () => {
   for (const {select, reason, input} of controls) {
     if (select.value !== 'accepted') input.value = '';
@@ -61,79 +72,154 @@ function readSelection() {
 }
 
 function showSaved() {
-  const {selected_ids, rejected_ids} = readSelection();
-  saveStatus.textContent = selected_ids.length || rejected_ids.length
+  dirty = false;
+  exportButton.disabled = false;
+  saveStatus.textContent = controls.some(({select}) => select.value)
     ? '已保存。审核完成后，在聊天里回复「继续」「continue」或你所用语言的对应表达。'
     : '还没有已保存的审核决定。';
 }
 
-async function loadSelection() {
+// The server may omit empty rejections or reasons in an older saved selection.
+function decisions(selection) {
+  const result = new Map();
+  if (selection === null) return result;
+  if (selection.discussion_url !== document.body.dataset.discussion ||
+      selection.source_revision !== document.body.dataset.revision ||
+      !Array.isArray(selection.selected_ids) || !Array.isArray(selection.rejected_ids ?? [])) {
+    throw new Error('Invalid saved review');
+  }
+  const ids = new Set(controls.map(({select}) => select.dataset.templateId));
+  for (const status of ['accepted', 'rejected']) {
+    const items = status === 'accepted' ? selection.selected_ids : selection.rejected_ids || [];
+    for (const id of items) {
+      if (!ids.has(id) || result.has(id)) throw new Error('Invalid decision');
+      result.set(id, {status, reason: selection.reasons?.[id]?.trim() || ''});
+    }
+  }
+  return result;
+}
+
+function describe(status, reason) {
+  const label = {accepted: '接受', rejected: '拒绝', '': '未审核'}[status];
+  return reason ? label + '（' + reason + '）' : label;
+}
+
+function showDifferences(saved) {
+  const differences = [];
+  for (const {select, input} of controls) {
+    const id = select.dataset.templateId;
+    const {status = '', reason = ''} = saved.get(id) || {};
+    if (select.value === status && input.value.trim() === reason) continue;
+    const item = document.createElement('li');
+    item.textContent = id + '\n本页：' + describe(select.value, input.value.trim()) +
+      '\n已保存：' + describe(status, reason);
+    differences.push(item);
+  }
+  if (!differences.length) return false;
+  conflict.querySelector('ul').replaceChildren(...differences);
+  conflict.hidden = false;
+  conflict.open = true;
+  return true;
+}
+
+async function loadSelection(checkConflict = false) {
+  version = null;
+  setEditable(false);
+  reloadSelection.hidden = true;
+  saveStatus.textContent = '正在读取已保存的审核决定…';
   try {
-    const response = await fetch('selection');
+    const response = await fetch('selection', {cache: 'no-store'});
     if (!response.ok) throw new Error('Could not load saved review');
     const state = await response.json();
-    version = state.version;
-    const selection = state.selection;
-    for (const {select, reason, input} of controls) {
-      const id = select.dataset.templateId;
-      if (selection?.selected_ids.includes(id)) select.value = 'accepted';
-      if (selection?.rejected_ids?.includes(id)) select.value = 'rejected';
-      input.value = selection?.reasons?.[id] || '';
-      reason.hidden = !select.value;
-      select.disabled = false;
+    if (!Number.isSafeInteger(state.version) || state.version < 0) throw new Error('Invalid version');
+    const saved = decisions(state.selection);
+    // A lost response can also produce a 409. Only different decisions need intervention.
+    const changed = (dirty || checkConflict) && showDifferences(saved);
+    if (checkConflict && changed) {
+      saveStatus.textContent = dirty
+        ? '本页修改与已保存的决定冲突，尚未保存。请核对差异后重新载入。'
+        : '审核决定已更新，未导出本页旧版本。请核对差异后重新载入。';
+      reloadSelection.hidden = false;
+      reloadSelection.focus();
+      return;
     }
-    approveAll.disabled = controls.length === 0;
+    for (const {select, reason, input} of controls) {
+      const decision = saved.get(select.dataset.templateId);
+      select.value = decision?.status || '';
+      input.value = decision?.reason || '';
+      reason.hidden = !select.value;
+    }
+    version = state.version;
     updateCount();
     showSaved();
+    setEditable(true);
+    return true;
   } catch {
-    saveStatus.textContent = '读取审核决定失败。请重新加载审核页。';
+    saveStatus.textContent = dirty
+      ? '无法核对本页修改，已暂停编辑和导出。请重新载入已保存的决定。'
+      : '读取审核决定失败。请重新载入。';
+    reloadSelection.hidden = false;
+    reloadSelection.focus();
   }
 }
 
 function queueSave(delay = 0) {
   if (version === null) return;
-  pending = true;
-  saveStatus.textContent = '正在保存审核决定…';
+  dirty = true;
+  exportButton.disabled = true;
+  saveStatus.textContent = '正在保存审核决定，请稍候再离开…';
   retrySave.hidden = true;
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(saveSelection, delay);
+  if (!saving) saveTimer = setTimeout(saveSelection, delay);
 }
 
 async function saveSelection() {
-  if (saving || !pending || version === null) return;
-  pending = false;
+  if (saving || !dirty || version === null) return;
   saving = true;
+  const selection = readSelection();
   try {
     const response = await fetch('selection', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({version, selection: readSelection()})
+      body: JSON.stringify({version, selection})
     });
     if (response.status === 409) {
-      version = null;
-      saveStatus.textContent = '另一标签页已保存更新。请重新加载后再修改。';
+      await loadSelection(true);
       return;
     }
     if (!response.ok) throw new Error('Could not save selection');
-    version = (await response.json()).version;
-    if (!pending) showSaved();
+    const saved = await response.json();
+    if (!Number.isSafeInteger(saved.version) || saved.version <= version) throw new Error('Invalid version');
+    version = saved.version;
+    if (JSON.stringify(selection) === JSON.stringify(readSelection())) showSaved();
   } catch {
-    pending = true;
-    saveStatus.textContent = '审核决定未保存。请重试。';
+    saveStatus.textContent = '尚未确认保存成功，请重试。';
     retrySave.hidden = false;
     return;
   } finally {
     saving = false;
   }
-  if (pending) queueSave();
+  // An edit made while this request was in flight must use the new version.
+  if (dirty) queueSave();
 }
 
 if (saveStatus) {
   retrySave.addEventListener('click', () => queueSave());
+  reloadSelection.addEventListener('click', () => loadSelection());
+  window.addEventListener('beforeunload', event => {
+    if (!dirty) return;
+    event.preventDefault();
+    event.returnValue = true;
+  });
   loadSelection();
+} else {
+  setEditable(true);
 }
 
-document.getElementById('export').addEventListener('click', () => {
+exportButton.addEventListener('click', async () => {
+  if (exportButton.disabled) return;
+  // A second tab may have saved changes without this tab ever attempting a POST.
+  if (saveStatus && !await loadSelection(true)) return;
   const selection = readSelection();
   const blob = new Blob([JSON.stringify(selection, null, 2) + '\n'], {type: 'application/json'});
   const href = URL.createObjectURL(blob);

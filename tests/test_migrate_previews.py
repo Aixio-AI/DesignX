@@ -43,7 +43,7 @@ class MigrationTest(unittest.TestCase):
             root = Path(tmp)
             source, workspace, output = root / 'official', root / 'library', root / 'stage'
             multi, single = make_library(workspace, DEFAULT_SOURCE)
-            stage_workspace(workspace, source, [], sharded=sharded)
+            stage_workspace(workspace, source, [], sharded=sharded, repo_id=DEFAULT_SOURCE)
             rows = browse_rows(source)
             head, new = 'a' * 40, 'b' * 40
             hub = Mock()
@@ -75,6 +75,8 @@ class MigrationTest(unittest.TestCase):
 
             if sharded:
                 with patch.multiple(hf, HfApi=lambda **kwargs: hub, hf_hub_download=download):
+                    self.assertEqual(migrate(head, output, do_publish=True)['status'], 'up-to-date')
+                    (source / 'AIXIO-DesignX-shards.json').rename(source / 'shards.json')
                     self.assertEqual(migrate(head, output, do_publish=True)['status'], 'up-to-date')
                     rows[0]['preview'] = rows[0]['preview'].replace('shards/1/', 'shards/2/')
                     (source / BROWSE[0]).write_text(json.dumps(rows), encoding='utf-8')

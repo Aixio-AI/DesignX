@@ -5,12 +5,15 @@ import argparse
 import json
 import re
 import shutil
+import sqlite3
+import tempfile
 import unicodedata
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
 from library_paths import archive_lock, checked_child, configure_utf8, template_directory, template_paths_by_id
+from catalog_index import install_catalog, search_document
 
 
 def fail(message):
@@ -27,12 +30,6 @@ def load_json(path):
         return json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, json.JSONDecodeError) as exc:
         fail(f"cannot read {path}: {exc}")
-
-
-def write_json_atomic(path, payload):
-    temporary = path.with_name(f".{path.name}.facets.tmp")
-    temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(path)
 
 
 def named_nodes(array, facet):
@@ -97,8 +94,11 @@ def main():
     args.library = args.library.expanduser().resolve()
     if not args.apply:
         return run(args)
-    with archive_lock(args.library):
-        return run(args)
+    try:
+        with archive_lock(args.library):
+            return run(args)
+    except (OSError, ValueError, sqlite3.Error) as error:
+        fail(str(error))
 
 
 def run(args):
@@ -117,10 +117,14 @@ def run(args):
     rebuilt = {"_meta": meta}
     used_styles = Counter()
     used_palettes = Counter()
+    documents = {}
+    active_index = args.apply and checked_child(library, "search-index.sqlite3").is_file()
     used_subjects = Counter()
     for type_name, scenario, purpose, domain, source_subject, skill_path in entries:
         metadata_path = checked_child(template_directory(library, skill_path), "metadata.json")
         metadata = load_json(metadata_path)
+        if active_index:
+            documents[skill_path] = search_document(metadata)
         visual_styles = metadata.get("visual_styles")
         color_palettes = metadata.get("color_palettes")
         subject = metadata.get("subject") or source_subject
@@ -154,17 +158,26 @@ def run(args):
         existing = vocabulary.setdefault(facet, [])
         vocabulary[facet] = sorted(set(existing) | set(used), key=norm)
     aliases = meta.setdefault("aliases", {})
-    aliases.setdefault("subject", {}).update({
+    conflicts = []
+
+    def add_defaults(facet, defaults):
+        mapping = aliases.setdefault(facet, {})
+        for alias, default in defaults.items():
+            current = mapping.setdefault(alias, default)
+            if current != default:
+                conflicts.append({"facet": facet, "alias": alias, "kept": current, "default": default})
+
+    add_defaults("subject", {
         "开学季": "Back-to-School Season", "手机": "Smartphone", "电脑": "Computer",
         "笔记本电脑": "Laptop Computer", "苹果手机": "Apple iPhone", "耳机": "Headphones",
     })
-    aliases.setdefault("visual_style", {}).update({
+    add_defaults("visual_style", {
         "现代": "Modern", "编辑风": "Editorial", "电影感": "Cinematic", "奢华": "Luxury",
         "极简": "Minimal", "经典": "Classic", "活泼": "Playful", "学术": "Academic",
         "企业风": "Corporate", "未来感": "Futuristic", "复古": "Retro", "手绘": "Hand-drawn",
         "扁平矢量": "Flat Vector", "写实": "Photorealistic", "三维": "3D", "字体设计": "Typographic",
     })
-    aliases.setdefault("color_palette", {}).update({
+    add_defaults("color_palette", {
         "蓝色系": "Blue", "红色系": "Red", "绿色系": "Green", "金色系": "Gold",
         "黑白系": "Monochrome", "紫色系": "Purple", "粉色系": "Pink", "橙色系": "Orange",
         "棕色系": "Brown", "黄色系": "Yellow", "青色系": "Cyan", "蓝绿色系": "Teal",
@@ -180,6 +193,7 @@ def run(args):
         "source_schema": source_schema,
         "target_schema": "5.0",
         "template_paths": len(entries),
+        "alias_conflicts": conflicts,
         "subject_nodes": dict(sorted(used_subjects.items(), key=lambda item: (-item[1], norm(item[0])))),
         "visual_style_nodes": dict(sorted(used_styles.items(), key=lambda item: (-item[1], norm(item[0])))),
         "color_palette_nodes": dict(sorted(used_palettes.items(), key=lambda item: (-item[1], norm(item[0])))),
@@ -187,10 +201,13 @@ def run(args):
     if args.apply:
         backup_dir = library / ".taxonomy-backups"
         backup_dir.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         backup_path = backup_dir / f"catalog-before-visual-facets-{stamp}.json"
         shutil.copy2(catalog_path, backup_path)
-        write_json_atomic(catalog_path, rebuilt)
+        with tempfile.TemporaryDirectory(prefix=".facets-", dir=library) as temp:
+            staged = Path(temp) / "catalog.json"
+            staged.write_text(json.dumps(rebuilt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            install_catalog(catalog_path, staged, (entry[-1] for entry in entries), documents, rebuild=True)
         summary["backup"] = str(backup_path)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
 

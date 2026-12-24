@@ -14,17 +14,20 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'commands'))
 
 from clone.clone_records import DEFAULT_SOURCE, OFFICIAL_RECORDS, validate_catalog_index
-from iteration import read_object, require
+from iteration import require
 from portable_files import sqlite_read_uri
 from pull.catalog_merge import copy_index, read_snapshot
-from push.package_files import BROWSE, staged_file, validate_package
+from push.package_files import BROWSE, read_manifest, select_manifest, staged_file, validate_package
 from push.push_package import browse_rows
-from push.shards import MANIFEST, prefix, validate_manifest
+from push.shards import validate_manifest
 from push.stage_workspace import stage_templates, write_json
+from shard_sources import manifest_name
 
 
 def inventory(directory):
-    metadata = read_object(staged_file(directory, MANIFEST).read_text(encoding='utf-8'))
+    name = select_manifest({p.name for p in directory.iterdir()}, DEFAULT_SOURCE)
+    require(name, f'Missing {manifest_name(DEFAULT_SOURCE)}.')
+    metadata = read_manifest(staged_file(directory, name), name, DEFAULT_SOURCE)
     rows = browse_rows(staged_file(directory, BROWSE[0]))
     validate_manifest(metadata, rows.values())
     return metadata, rows
@@ -68,11 +71,12 @@ def stage(workspace, target, previous=None, *, retire=(), refresh=()):
     require(set(refresh) <= (existing.keys() & catalog.items.keys()),
             'Refresh requires an existing, active template ID.')
 
-    # A later commit will supply real asset revisions. Do not carry stale pins forward.
+    # The manifest is the only source of repository-specific asset locations.
     catalog.catalog['_meta'].pop('designx_item_sources', None)
     write_json(target / 'catalog.json', catalog.catalog)
     copy_index(target, catalog, catalog.items)
-    stage_templates(workspace, target, catalog, catalog.items, existing, prior, refresh=set(refresh))
+    stage_templates(workspace, target, catalog, catalog.items, existing, prior, repo_id=DEFAULT_SOURCE,
+                    refresh=set(refresh))
     del catalog
     if prior:
         reuse_indexes(previous, target, prior)
@@ -84,17 +88,11 @@ def bind(directory, target, revision):
     require(re.fullmatch('[0-9a-f]{40}', revision), 'Use the full verified shard commit SHA.')
     names = validate_package(directory, official=True, indexes_only=True)
     for name in names:
-        if name in (*BROWSE, MANIFEST, 'README.md'):
+        if name in (*BROWSE, *OFFICIAL_RECORDS, 'README.md'):
             (target / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(directory / name, target / name)
-    metadata, _ = inventory(target)
-    catalog = read_snapshot(directory)
-    catalog.catalog['_meta']['designx_item_sources'] = {
-        item: {'repo_id': DEFAULT_SOURCE, 'revision': revision, 'path': prefix(seq) + 'catalog.json'}
-        for item, seq in metadata['sequence_by_id'].items()
-    }
-    write_json(target / 'catalog.json', catalog.catalog)
-    copy_index(target, catalog, catalog.items)
+    metadata, _ = inventory(directory)
+    write_json(target / manifest_name(DEFAULT_SOURCE), {**metadata, 'repo_id': DEFAULT_SOURCE, 'revision': revision})
     validate_catalog_index(target)
 
 
@@ -104,7 +102,7 @@ def main():
     build = commands.add_parser('stage', help='Build the official shard files and draft root indexes')
     build.add_argument('--workspace', type=Path, required=True, help='Complete merged catalog and local changes')
     source = build.add_mutually_exclusive_group(required=True)
-    source.add_argument('--previous', type=Path, help='Pinned release containing shards.json and browse/templates.json')
+    source.add_argument('--previous', type=Path, help='Pinned release containing the manifest and browse/templates.json')
     source.add_argument('--initial', action='store_true', help='Start an entirely new inventory at sequence 1')
     build.add_argument('--retire', action='append', default=[], metavar='ID', help='Confirm a removal, repeat per ID')
     build.add_argument('--refresh', action='append', default=[], metavar='ID', help='Repack an existing template')

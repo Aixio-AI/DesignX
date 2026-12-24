@@ -7,6 +7,7 @@ import sys
 from library_paths import checked_child, is_portable_path
 from dataset_platform import COMMANDS, source_platform
 from first_use import HF_DATASET
+from shard_sources import local_manifests, shard_folder
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -74,13 +75,39 @@ class TemplateSources:
         self.catalog = read_source(library, "catalog-source")
         self.config = {key: read_source(library, name + "/repo", platform=key)
                        for key, name in CONFIG.items()}
+        # Share the validated local inventories across all results and preview workers.
+        self.manifests = tuple(local_manifests(library))
         self.revisions = {}
         ms_scripts = str(ROOT / COMMANDS["ms"] / "designx-dataset-release/scripts")
         if ms_scripts not in sys.path:
             sys.path.append(ms_scripts)
 
+    def shard_locations(self, item, known):
+        """Resolve this ID separately in each Dataset's own sequence space."""
+        locations, covered = [], set()
+        for manifest in self.manifests:
+            repo = manifest["repo_id"]
+            key = repo.casefold()
+            folder = PurePosixPath(manifest.get("folder") or ".")
+            # An official manifest may pin an asset commit earlier than the root
+            # catalog. Without that pin use only a matching workspace revision.
+            revision = manifest.get("revision") or next((
+                src[2] for src in known if src[1].casefold() == key
+                and src[3] == folder and src[2] is not None
+            ), None)
+            # An inventory is complete for its own folder and revision. Avoid
+            # pulling a personal root index just to rediscover an absent ID.
+            covered.update(((key, folder, revision), (key, folder, None)))
+            shard = shard_folder(manifest, item)
+            if shard:
+                locations.append(("hf", repo, revision, folder / shard))
+        # Other pins can still resolve the template if a local inventory is stale.
+        locations.extend(src for src in known if (src[1].casefold(), src[3], src[2]) not in covered)
+        return locations
+
     def ordered(self, item, *, selected=False):
         """Keep each repository's own pinned directory, including any shard."""
+        # Legacy catalogs can still specify an asset location per ID.
         overrides = self.meta.get("designx_item_sources", {})
         records = [overrides.get(item) if isinstance(overrides, dict) else None,
                    self.meta.get("designx_catalog_source"), self.meta.get("designx_source")]
@@ -105,9 +132,14 @@ class TemplateSources:
         saved = self.config[platform]
         configured_repos = {s[1].casefold() for s in (self.sync, saved) if s}
         personal, other, inherited = [], [], []
-        for source in (override, self.sync, self.upstream, self.catalog, catalog, base):
-            if not source or source[0] != platform:
-                continue
+        candidates = [src for src in (override, self.sync, self.upstream, self.catalog, catalog, base)
+                      if src and src[0] == platform]
+        if saved and saved[1].casefold() not in upstreams and not any(
+                src[1].casefold() == saved[1].casefold() and src[3] == saved[3] for src in candidates):
+            candidates.append(saved)
+        if platform == "hf" and self.manifests:
+            candidates = self.shard_locations(item, candidates)
+        for source in candidates:
             repo = source[1].casefold()
             if repo in upstreams:
                 group = inherited
@@ -117,9 +149,6 @@ class TemplateSources:
                 group = other
             if source not in group:
                 group.append(source)
-        if saved and saved[1].casefold() not in upstreams and not any(
-                s[1].casefold() == saved[1].casefold() and s[3] == saved[3] for s in personal):
-            personal.append(saved)
         # Ranking a standalone, unbound catalog must not start a public Hub lookup.
         if selected or any(workspace) or personal:
             if not any(s[1].casefold() == official.casefold() for s in inherited):

@@ -7,28 +7,34 @@ import heapq
 import json
 import re
 import sqlite3
+import sys
 import unicodedata
 from functools import partial
 from pathlib import Path
 
-from archive_template import HIERARCHY, find_or_add
-from image_geometry import canonical_ratio, ORIENTATION_ZH
-from library_paths import checked_child, configure_utf8, metadata_files, sqlite_read_uri, template_directory, template_key
+from archive_template import HIERARCHY, find_or_add, iter_skill_paths
+from catalog_index import INDEX_FIELDS, INDEX_LABEL_LISTS, INDEX_ROW_LIMIT, INDEX_SCHEMA
+from image_geometry import ORIENTATION_ZH
+from library_paths import (checked_child, configure_utf8, has_render_files, metadata_files,
+                           sqlite_read_uri, template_directory, template_key)
+from search_query import TYPE_HINTS, expanded_terms, explicit_ratio, split_query
 
-
-INDEX_SCHEMA = "designx-search-index-v1"
-INDEX_ROW_LIMIT = 1024 * 1024
-INDEX_LABEL_LISTS = (
-    "subject_path", "visual_styles", "color_palettes", "aspect_ratios",
-    "aspect_ratio_keywords",
-)
-INDEX_FIELDS = frozenset((*INDEX_LABEL_LISTS, "image_geometry", "structure",
-                          "content_keywords", "style", "content"))
+RECOMMENDATION_TARGET = 10
 
 
 def norm(value):
     value = unicodedata.normalize("NFKC", str(value)).casefold().replace("_", " ").strip()
-    return re.sub(r"[^\w]+", " ", value, flags=re.UNICODE).strip()
+    if value.isascii():
+        return re.sub(r"[^\w]+", " ", value).strip()
+    # Python's \w splits words at vowel signs and other combining marks in
+    # scripts such as Devanagari and Thai. Keep those marks with their base.
+    result = []
+    for char in value:
+        if char.isalnum():
+            result.append(char)
+        elif result and result[-1] != " ":
+            result.append(char if unicodedata.category(char).startswith("M") else " ")
+    return "".join(result).rstrip()
 
 
 def tokens(value):
@@ -47,6 +53,134 @@ def tokens(value):
     return set()
 
 
+def query_phrases(query, text, variants, meta, *, adaptive=False):
+    """Prepare independent token sets once. Only the primary query sets filters."""
+    if not variants:
+        expanded = expanded_terms(text, meta)
+        if adaptive and expanded != text:
+            # An offline translation is an alternative spelling. A template
+            # need not repeat both the Chinese and English words for full credit.
+            original = frozenset(tokens(text))
+            translated = frozenset(tokens(expanded[len(text):]) | {w for w in original if w.isascii()})
+            return {words: query for words in (original, translated) if words}
+        words = tokens(expanded)
+        return {frozenset(words): query} if words else {}
+
+    # The agent supplies the meaning. Keep the original spelling searchable even
+    # when a catalog alias maps it to a different label or another language.
+    aliases = {}
+    for group in meta.get("aliases", {}).values():
+        if isinstance(group, dict):
+            for key, target in group.items():
+                if isinstance(target, str):
+                    aliases.setdefault(norm(key), []).append(target)
+    phrases = {}
+    for label in [query, *variants]:
+        topic = text if label == query else split_query(label, explicit=True)[0]
+        for form in [topic, *aliases.get(norm(topic), [])]:
+            words = frozenset(tokens(form))
+            if words:
+                phrases.setdefault(words, label)
+    return phrases
+
+
+def score_phrases(phrases, fields, *, report_query):
+    """Use one phrase's evidence per template, never sum synonyms or languages."""
+    if not phrases:
+        return {"score": 0, "matched": {}} if not report_query else None
+    best = None
+    best_rank = (0, 0)
+    for words, label in phrases.items():
+        score = 0
+        matched = {}
+        found = set()
+        for name, values, weight in fields:
+            overlap = words & values
+            if overlap:
+                score += weight * len(overlap)
+                matched[name] = sorted(overlap)
+                found.update(overlap)
+        # A common word repeated across fields (e.g. "festival") should not
+        # outrank a document that covers both "coffee" and "festival".
+        rank = (len(found) / len(words), score)
+        if rank > best_rank:
+            best_rank = rank
+            best = {"score": score, "matched": matched}
+            if report_query:
+                best.update(matched_query=label, query_coverage=rank[0])
+    return best
+
+
+def ratio_distance(target, ratios):
+    """Compare reference frames symmetrically, without rotating or stretching."""
+    if not re.fullmatch(r"[1-9]\d{0,8}:[1-9]\d{0,8}", target):
+        return None
+    width, height = map(int, target.split(":"))
+    closest = None
+    for ratio in ratios:
+        if not re.fullmatch(r"[1-9]\d{0,8}:[1-9]\d{0,8}", ratio):
+            continue
+        w, h = map(int, ratio.split(":"))
+        if (width - height) * (w - h) <= 0:
+            continue
+        a, b = w * height, h * width
+        distance = max(a, b) / min(a, b)
+        # 4:5 can borrow a 3:4 or 9:16 layout, but not a very narrow banner.
+        if distance <= 1.5 and (closest is None or distance < closest):
+            closest = distance
+    return closest
+
+
+def topic_match(hit):
+    """Require a majority of the phrase in the subject or content tags.
+
+    An incidental word in prose should not turn "soda bread" into a complete
+    match for "lemon soda". A domain label alone is also insufficient.
+    """
+    if not hit or hit["query_coverage"] != 1:
+        return False
+    fields = hit["matched"]
+    topical = set(fields.get("subject", ())).union(fields.get("content_keywords", ()))
+    return 2 * len(topical) > len(set().union(*fields.values()))
+
+
+def candidate_evidence(phrases, broader, facets, *, variants, adaptive, relaxed, distance):
+    """Score the primary topic and ordered alternatives against one set of fields."""
+    fields = [(name, tokens(value), weight) for name, (value, weight) in facets.items()] if phrases else []
+    primary = score_phrases(phrases, fields, report_query=bool(variants or (adaptive and phrases)))
+    if not adaptive:
+        return primary
+
+    # Try another frame for the same topic before switching to a broader topic.
+    evidence = primary
+    topic = 0
+    if phrases and not topic_match(primary):
+        for i, group in enumerate(broader, 1):
+            hit = score_phrases(group, fields, report_query=True)
+            if topic_match(hit):
+                evidence = hit
+                topic = i
+                relaxed.append("query")
+                break
+        else:
+            if not primary:
+                return None
+            if "subject" in primary["matched"] and 0.5 <= primary["query_coverage"] < 1:
+                topic = len(broader) + 1
+            elif relaxed or primary["matched"].keys() == {"domain"}:
+                return None
+            else:
+                # Original unexpanded searches can also target a style or a layout.
+                topic = len(broader) + 2
+    if relaxed:
+        evidence["relaxed_filters"] = relaxed
+    frame = 0 if not distance else (1 if distance <= 1.2 else 2)
+    tags_only = "subject" not in evidence["matched"]
+    evidence["_stage"] = (topic, bool(relaxed), tags_only, frame, len(relaxed))
+    evidence["_distance"] = distance
+    return evidence
+
+
 def canonical(meta, facet, value):
     if value is None:
         return None
@@ -56,6 +190,8 @@ def canonical(meta, facet, value):
     for alias, target in meta.get("aliases", {}).get(facet, {}).items():
         if norm(alias) == norm(value):
             return target
+    if facet == "type":
+        return TYPE_HINTS.get(value.strip(), value)
     return value
 
 
@@ -124,8 +260,9 @@ def subject_matches(label, requested, subject_path):
     )
 
 
-def open_search_index(catalog_path, catalog_sha256):
+def open_search_index(catalog_path, catalog_sha256, *, catalog=None, warnings=None):
     connection = None
+    problem = "The search index is unreadable or uses an unsupported schema."
     try:
         path = checked_child(catalog_path.parent, "search-index.sqlite3")
         if not path.is_file():
@@ -138,14 +275,30 @@ def open_search_index(catalog_path, catalog_sha256):
         header = dict(connection.execute(
             "SELECT key, value FROM header WHERE key IN ('schema_version', 'catalog_sha256')"
         ))
-        if (header.get("schema_version") == INDEX_SCHEMA
-                and header.get("catalog_sha256") == catalog_sha256):
+        if header.get("schema_version") == INDEX_SCHEMA:
+            if header.get("catalog_sha256") != catalog_sha256:
+                problem = "The search index is stale (catalog hash mismatch)."
+                raise ValueError(problem)
             connection.execute("SELECT path, document FROM templates LIMIT 0")
+            if catalog is not None:
+                expected = {path for key, tree in catalog.items() if key != "_meta"
+                            for path in iter_skill_paths(tree)}
+                for (path,) in connection.execute("SELECT path FROM templates"):
+                    if path not in expected:
+                        problem = "The search index contains unexpected or duplicate paths."
+                        raise ValueError(problem)
+                    expected.remove(path)
+                if expected:
+                    problem = f"The search index is missing {len(expected)} catalog paths."
+                    raise ValueError(problem)
             return connection
     except (OSError, sqlite3.Error, ValueError):
         pass
     if connection is not None:
         connection.close()
+    if warnings is not None:
+        warnings.append(problem + " Using catalog labels and local metadata only. Results may be incomplete. "
+                        "Reconcile catalog.json and search-index.sqlite3 before relying on full-library results.")
     return None
 
 
@@ -166,7 +319,7 @@ def indexed_metadata(index, skill_path):
 
 
 def valid_search_metadata(metadata):
-    if not isinstance(metadata, dict) or not INDEX_FIELDS.intersection(metadata):
+    if not isinstance(metadata, dict) or not metadata.keys() & INDEX_FIELDS:
         return False
     for field in INDEX_LABEL_LISTS:
         labels = metadata.get(field, [])
@@ -179,7 +332,7 @@ def valid_search_metadata(metadata):
     )
 
 
-def read_metadata(library, skill_path, index):
+def read_metadata(library, skill_path, index, *, warnings=None):
     try:
         folder = template_directory(library, skill_path)
         path = checked_child(folder, "metadata.json")
@@ -197,6 +350,10 @@ def read_metadata(library, skill_path, index):
                 return metadata
         except (OSError, ValueError, RecursionError):
             pass
+    if warnings is not None and not warnings:
+        warnings.append("Search results may be incomplete. Some catalog entries have no usable index row "
+                        "or local metadata. Only their catalog labels are searchable. "
+                        "Check that search-index.sqlite3 matches catalog.json.")
     return {}
 
 
@@ -208,7 +365,8 @@ def read_available_metadata(library, skill_path):
         if not all(path.is_file() for path in (record, skill)):
             return None
         metadata = json.loads(record.read_text(encoding="utf-8-sig"))
-        if not valid_search_metadata(metadata) or metadata.get("id") != folder.name or not skill.stat().st_size:
+        if (not valid_search_metadata(metadata) or metadata.get("id") != folder.name
+                or not skill.stat().st_size or not has_render_files(folder, metadata)):
             return None
         refs = metadata.get("reference_assets")
         asset_root = checked_child(folder, "assets")
@@ -254,7 +412,7 @@ def local_template_catalog(library):
 def iter_matches(args, catalog, get_metadata):
     meta = catalog.get("_meta", {})
     filters = {
-        "type": canonical(meta, "type", args.type),
+        "type": args.type if args.type in catalog else canonical(meta, "type", args.type),
         "scenario": canonical(meta, "scenario", args.scenario),
         "purpose": canonical(meta, "purpose", args.purpose),
         "domain": canonical(meta, "domain", args.domain),
@@ -262,14 +420,40 @@ def iter_matches(args, catalog, get_metadata):
         "visual_style": canonical_many(meta, "visual_style", args.visual_style),
         "color_palette": canonical_many(meta, "color_palette", args.color_palette),
     }
-    # Treat a ratio as a single ordered value: 16:9 must not match 9:16.
-    ratio_pattern = r"(?<![\w])(?:(?:aspect_ratio_|ratio_)?\d+\s*[:：/_]\s*\d+)(?![\w])"
-    query_ratios = [canonical_ratio(v) for v in re.findall(ratio_pattern, args.query)]
-    ratio_filters = [canonical_ratio(v) for v in args.aspect_ratio]
-    query = tokens(re.sub(ratio_pattern, " ", args.query))
+    ratio_filters = [explicit_ratio(v) for v in args.aspect_ratio]
+    text, query_ratios = split_query(args.query, ratio_filters)
+    if not text.isascii():
+        # Recognize a Chinese format word in an unsegmented brief such as 咖啡节海报.
+        for label in sorted(TYPE_HINTS, key=len, reverse=True):
+            if label not in text:
+                continue
+            kind = label if label in catalog else canonical(meta, "type", label)
+            if kind in catalog and (not filters["type"] or norm(kind) == norm(filters["type"])):
+                filters["type"] = kind
+                text = text.replace(label, " ")
+                break
+        orientations = [key for key, label in ORIENTATION_ZH.items() if label in text]
+        if len(orientations) == 1:
+            text = text.replace(ORIENTATION_ZH[orientations[0]], " ")
+            if not ratio_filters and not query_ratios:
+                ratio_filters = orientations
+    allow_expansion = getattr(args, "adaptive", False)
+    phrases = query_phrases(args.query, text, args.variant, meta, adaptive=allow_expansion)
+    broader = [query_phrases(label, split_query(label, explicit=True)[0], [], meta, adaptive=True)
+               for label in getattr(args, "broader", [])]
+    targets = ratio_filters or query_ratios
+    adaptive = (allow_expansion and bool(phrases or filters["subject"])
+                and bool(broader or targets or filters["scenario"] or filters["purpose"]
+                         or filters["visual_style"] or filters["color_palette"]))
+    # Retain Type, Domain and Subject constraints on every pass. Broaden
+    # contextual labels only when there is a topic to anchor the results.
+    scenario_filter = None if adaptive else filters["scenario"]
+    purpose_filter = None if adaptive else filters["purpose"]
     for type_name, scenarios in root_types(catalog, filters["type"]):
-        for scenario, purposes in named_children(scenarios, filters["scenario"]):
-            for purpose, domains in named_children(purposes, filters["purpose"]):
+        for scenario, purposes in named_children(scenarios, scenario_filter):
+            for purpose, domains in named_children(purposes, purpose_filter):
+                context = [key for key, value in (("scenario", scenario), ("purpose", purpose))
+                           if filters[key] and norm(value) != norm(filters[key])]
                 for domain, visual_style_nodes in named_children(domains, filters["domain"]):
                     # A semantically refined child need not repeat the parent
                     # label. Read its metadata before evaluating Subject.
@@ -286,17 +470,23 @@ def iter_matches(args, catalog, get_metadata):
                                     continue
                                 visual_styles = metadata.get("visual_styles", [primary_visual_style])
                                 color_palettes = metadata.get("color_palettes", [primary_color_palette])
+                                relaxed = context.copy()
                                 if not matches_any(visual_styles, filters["visual_style"]):
-                                    continue
+                                    relaxed.append("visual_style")
                                 if not matches_any(color_palettes, filters["color_palette"]):
+                                    relaxed.append("color_palette")
+                                if relaxed and not adaptive:
                                     continue
                                 ratio_values = set(metadata.get("aspect_ratios", [])) | set(metadata.get("aspect_ratio_keywords", []))
-                                if ratio_filters and not any(v in ratio_values for v in ratio_filters):
-                                    continue
-                                if query_ratios and not all(v in ratio_values for v in query_ratios):
-                                    continue
-                                score = 0
-                                matched = {}
+                                distance = 0
+                                if ((ratio_filters and not any(v in ratio_values for v in ratio_filters))
+                                        or not all(v in ratio_values for v in query_ratios)):
+                                    if not adaptive or len(targets) != 1:
+                                        continue
+                                    distance = ratio_distance(targets[0], metadata.get("aspect_ratios", []))
+                                    if distance is None:
+                                        continue
+                                    relaxed.append("aspect_ratio")
                                 facets = {
                                     "purpose": (purpose, 5),
                                     "structure": (metadata.get("structure"), 4),
@@ -309,13 +499,12 @@ def iter_matches(args, catalog, get_metadata):
                                     "style": (metadata.get("style"), 2),
                                     "content": (metadata.get("content"), 1),
                                 }
-                                for facet, (value, weight) in facets.items():
-                                    overlap = sorted(query & tokens(value))
-                                    if overlap:
-                                        score += weight * len(overlap)
-                                        matched[facet] = overlap
-                                if query and score <= 0:
+                                evidence = candidate_evidence(phrases, broader, facets, variants=args.variant,
+                                                              adaptive=adaptive, relaxed=relaxed, distance=distance)
+                                if evidence is None:
                                     continue
+                                if distance:
+                                    evidence["requested_aspect_ratio"] = targets[0]
                                 pages = metadata.get("image_geometry") or metadata.get("reference_assets")
                                 yield {
                                     "type": type_name,
@@ -330,8 +519,7 @@ def iter_matches(args, catalog, get_metadata):
                                     "skill_path": skill_path,
                                     "pages": len(pages) if isinstance(pages, list) and pages else None,
                                     "aspect_ratios": metadata.get("aspect_ratios", []),
-                                    "score": score,
-                                    "matched": matched,
+                                    **evidence,
                                 }
 
 
@@ -341,7 +529,8 @@ def ranked_matches(matches, limit, excluded):
         return []
 
     def rank(row):
-        return -row["score"], row["skill_path"]
+        return (row.get("_stage", ()), -row.get("query_coverage", 0), row.get("_distance", 0),
+                -row["score"], row["skill_path"])
 
     best = {}
     for row in matches:
@@ -353,7 +542,26 @@ def ranked_matches(matches, limit, excluded):
         if len(best) >= 2 * limit:
             top = heapq.nsmallest(limit, best.values(), key=rank)
             best = {template_key(match["skill_path"]): match for match in top}
-    return heapq.nsmallest(limit, best.values(), key=rank)
+    ranked = heapq.nsmallest(limit, best.values(), key=rank)
+    # Count only distinct unseen templates. Return the whole qualifying stage
+    # for preview review, never worse stages just to reach the search limit.
+    target = min(limit, RECOMMENDATION_TARGET)
+    if len(ranked) >= target and "_stage" in ranked[target - 1]:
+        last_stage = ranked[target - 1]["_stage"]
+        ranked = [row for row in ranked if row["_stage"] <= last_stage]
+    for row in ranked:
+        row.pop("_stage", None)
+        row.pop("_distance", None)
+    return ranked
+
+
+def parse_ratio(value):
+    try:
+        return explicit_ratio(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"Invalid aspect ratio {value!r}. Use positive width:height, portrait, landscape, square "
+            "or mixed_aspect_ratios.") from None
 
 
 def main():
@@ -363,7 +571,13 @@ def main():
     source.add_argument("--library", help="Search complete local templates under this library's items directory")
     parser.add_argument("--local-only", action="store_true", help="With --catalog, include only complete local templates")
     parser.add_argument("--no-previews", action="store_true", help="Rank matches without caching page previews")
-    parser.add_argument("--query", default="")
+    parser.add_argument("--query", default="", help="Primary topic, usually in English")
+    parser.add_argument("--variant", action="append", default=[], metavar="PHRASE",
+                        help="Original topic or close equivalent. Repeat up to five times. Filters are shared.")
+    parser.add_argument("--adaptive", action="store_true",
+                        help="If short of 10 distinct candidates, allow related labels and nearby reference ratios.")
+    parser.add_argument("--broader", action="append", default=[], metavar="PHRASE",
+                        help="Ordered fallback topic for --adaptive. Repeat up to three times.")
     parser.add_argument("--type")
     parser.add_argument("--scenario")
     parser.add_argument("--purpose")
@@ -371,14 +585,21 @@ def main():
     parser.add_argument("--subject")
     parser.add_argument("--visual-style", action="append", default=[])
     parser.add_argument("--color-palette", action="append", default=[])
-    parser.add_argument("--aspect-ratio", action="append", default=[], help="Exact width:height, portrait, landscape, square, or mixed_aspect_ratios; repeat for OR")
-    parser.add_argument("--limit", type=int, default=10)
+    parser.add_argument("--aspect-ratio", type=parse_ratio, action="append", default=[],
+                        help="Positive width:height or orientation. Repeat for OR. Overrides ratios in the query.")
+    parser.add_argument("--limit", type=int, default=40)
     parser.add_argument("--exclude", action="append", default=[], metavar="ID",
                         help="Skip a displayed template ID or catalog path before ranking. Repeat as needed.")
     parser.add_argument("--exclude-stdin", action="store_true", help="Read an additional JSON list of exclusions from stdin")
     args = parser.parse_args()
+    if args.variant and not args.query.strip():
+        parser.error("--variant requires a primary --query")
+    if len(args.variant) > 5 or any(not v.strip() or len(v) > 1024 for v in args.variant):
+        parser.error("Supply up to 5 nonblank --variant phrases of at most 1024 characters each.")
+    if args.broader and (not args.adaptive or not args.query.strip() or len(args.broader) > 3
+                         or any(not v.strip() or len(v) > 1024 for v in args.broader)):
+        parser.error("Use --adaptive and --query with up to 3 nonblank --broader topics of at most 1024 characters each.")
     if args.exclude_stdin:
-        import sys
         ids = json.load(sys.stdin)
         if not isinstance(ids, list):
             parser.error("Expected a JSON list of template IDs")
@@ -386,6 +607,7 @@ def main():
     excluded = {template_key(identifier) for identifier in args.exclude}
 
     index = None
+    warnings = []
     if args.library:
         library = Path(args.library).expanduser().resolve()
         catalog, documents = local_template_catalog(library)
@@ -400,8 +622,9 @@ def main():
         if args.local_only:
             get_metadata = partial(read_available_metadata, library)
         else:
-            index = open_search_index(catalog_path, hashlib.sha256(catalog_bytes).hexdigest())
-            get_metadata = partial(read_metadata, library, index=index)
+            index = open_search_index(catalog_path, hashlib.sha256(catalog_bytes).hexdigest(),
+                                      catalog=catalog, warnings=warnings)
+            get_metadata = partial(read_metadata, library, index=index, warnings=warnings)
     try:
         results = ranked_matches(iter_matches(args, catalog, get_metadata), args.limit, excluded)
     finally:
@@ -410,7 +633,16 @@ def main():
     if results and not args.no_previews:
         from search_previews import attach_previews
         attach_previews(library, catalog["_meta"], results, local_only=bool(args.library or args.local_only))
-    print(json.dumps({"results": results}, ensure_ascii=False, indent=2))
+    response = {"results": results}
+    if args.adaptive:
+        added = sum(bool(row.get("relaxed_filters")) for row in results)
+        if added:
+            response["expansion"] = {"target": min(args.limit, RECOMMENDATION_TARGET), "relaxed_count": added}
+    if warnings:
+        response["warnings"] = warnings
+        for warning in warnings:
+            print("WARNING:", warning, file=sys.stderr)
+    print(json.dumps(response, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

@@ -14,6 +14,8 @@ sys.path.insert(0, str(ROOT / "classify-design-figure/scripts"))
 import search_previews as previews
 from archive_template import asset_digest
 from host_tools import DesignXTools
+from shard_sources import local_manifests, save_local_manifest
+from template_sources import TemplateSources
 
 
 @unittest.skipUnless(find_spec("PIL"), "Requires Pillow")
@@ -81,6 +83,70 @@ class SearchPreviews(unittest.TestCase):
             else:
                 self.assertCountEqual([c.args[1] for c in fetch.call_args_list], list(self.files))
                 self.assertEqual([Path(p).name for p in result["previews"]], ["001.webp", "002.webp", "003.webp"])
+
+    def test_repository_manifests_resolve_the_same_id_independently(self):
+        private = ("hf", "my-team/my-private", "c" * 40, PurePosixPath("private/shards/2"))
+        official = ("hf", "AIXIO/DesignX", "d" * 40, PurePosixPath("shards/10"))
+        state = self.root / ".designx"
+        state.mkdir()
+        for name, source, sequence in (("sync-base", private, 4001), ("catalog-source", official, 39400)):
+            _, repo, revision, folder = source
+            prefix = folder.parent.parent
+            workspace = {"repo_id": repo, "revision": revision if name == "sync-base" else "f" * 40,
+                         "path": str(prefix / "catalog.json")}
+            (state / (name + ".json")).write_bytes(json.dumps(workspace).encode())
+            manifest = {"repo_id": repo, "capacity": 4000, "templates": 1,
+                        "sequence_by_id": {self.item: sequence}}
+            # Personal copies can take their revision from sync-base; the official
+            # asset commit in the manifest must win over the root catalog commit.
+            save_local_manifest(self.root, manifest, folder=str(prefix),
+                                revision=revision if name == "catalog-source" else None)
+
+        def download(source, name):
+            if source == private:
+                raise OSError("Private Dataset unavailable")
+            self.assertEqual(source, official)
+            return self.files[name]
+
+        result = {"skill_path": self.skill, "pages": 3}
+        with patch("template_sources.local_manifests", wraps=local_manifests) as load, \
+                patch("template_sources.resolve_head", side_effect=AssertionError("Unexpected lookup")), \
+                patch.object(previews, "download", side_effect=download) as fetch:
+            previews.attach_previews(self.root, {}, [result])
+            load.assert_called_once_with(self.root)
+        self.assertEqual(fetch.call_args_list[0].args, (private, "browse/templates.json"))
+        self.assertCountEqual([c.args for c in fetch.call_args_list[1:]], [(official, name) for name in self.files])
+        self.assertEqual(len(result["previews"]), 3)
+        self.assertIn("shards/10/previews/", Path(result["previews"][0]).as_posix())
+
+    def test_only_matching_local_manifests_are_used_on_the_right_platform(self):
+        meta = {"designx_source": dict(self.origin, repo_id="xiabin/DesignX", platform="ms")}
+        private = {"repo_id": "my-team/my-library", "revision": "a" * 40,
+                   "capacity": 4000, "templates": 1, "sequence_by_id": {self.item: 4000}}
+        save_local_manifest(self.root, private)
+        for name, data in (("some-other-shards.json", dict(private, repo_id="wrong/repo")),
+                           ("bad-path-shards.json", dict(private, repo_id="bad/path", folder="../escaped"))):
+            (self.root / name).write_bytes(json.dumps(data).encode())
+        self.assertEqual(TemplateSources(self.root, {}).ordered(self.item),
+                         [("hf", private["repo_id"], "a" * 40, PurePosixPath("shards/1"))])
+        self.assertEqual(TemplateSources(self.root, meta).ordered(self.item),
+                         [("ms", "xiabin/DesignX", "b" * 40, PurePosixPath("batch"))])
+
+    def test_skip_absent_personal_item_but_retain_other_pinned_revisions(self):
+        state = self.root / ".designx"
+        state.mkdir()
+        synced = dict(self.origin, path="catalog.json")
+        (state / "sync-base.json").write_bytes(json.dumps(synced).encode())
+        private = {"repo_id": synced["repo_id"], "capacity": 4000, "templates": 0, "sequence_by_id": {}}
+        save_local_manifest(self.root, private, revision=synced["revision"])
+        official = dict(private, repo_id="AIXIO/DesignX", templates=1, sequence_by_id={self.item: 4001})
+        save_local_manifest(self.root, official, revision="d" * 40)
+        shard = ("hf", official["repo_id"], "d" * 40, PurePosixPath("shards/2"))
+        self.assertEqual(TemplateSources(self.root, {}).ordered(self.item), [shard])
+        # A personal manifest from another commit does not prove absence here.
+        save_local_manifest(self.root, private, revision="e" * 40)
+        self.assertEqual(TemplateSources(self.root, {}).ordered(self.item),
+                         [("hf", synced["repo_id"], synced["revision"], PurePosixPath(".")), shard])
 
     def test_personal_sharded_previews(self):
         prefix = "shards/11/"

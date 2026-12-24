@@ -18,7 +18,7 @@ from dataset_platform import choose_platform
 from portable_files import install_new
 from fetch_catalog import parse_source
 from iteration import is_relative_path, read_object, require
-from .catalog_merge import merge_catalog
+from .catalog_merge import merge_catalog, read_snapshot
 from .log_merge import event_payload, matches_history, merge_logs, read_log, summaries
 
 SYNC_RECORD = '.designx/sync-base.json'
@@ -293,6 +293,83 @@ def author_witness(remote, origin):
     return matches
 
 
+def cached_source_witness(directory, origin):
+    """Resolve only conflicting item pins backed by two verified local ModelScope archives."""
+    from functools import lru_cache
+    from zipfile import BadZipFile
+    from zlib import error as CompressionError
+
+    from portable_files import checked_child, is_portable_path
+    from push.package_files import FACETS, validate_bundle
+    from push.push_package import browse_rows
+    from templates import TEMPLATE_ID, matches
+
+    @lru_cache(maxsize=4)
+    def index(folder):
+        return browse_rows(checked_child(folder, 'browse/templates.json'))
+
+    def matches_pin(item, record, left, right):
+        if not all(isinstance(pin, dict) and pin.get('platform', 'ms') == 'ms'
+                   and pin.keys() <= {'platform', 'repo_id', 'path', 'revision'}
+                   and matches(pin.get('revision'), r'[0-9a-f]{40}') for pin in (left, right)):
+            return False
+        repo, path = left.get('repo_id'), left.get('path')
+        if (not isinstance(repo, str) or repo != right.get('repo_id') or path != right.get('path')
+                or not is_portable_path(path) or PurePosixPath(path).name != 'catalog.json'
+                or not (is_official(repo) or (repo == origin['repo_id'] and path == origin['path']))
+                or left['revision'] == right['revision'] or not matches(item, TEMPLATE_ID)):
+            return False
+        route, template, _ = record
+        if not re.fullmatch(r'items/[a-z0-9]+(?:-[a-z0-9]+)*/' + item, template):
+            return False
+
+        # The same images can have different instructions. Validate both complete ZIPs
+        # against their respective browse indexes, then compare the archive digests.
+        digests = []
+        try:
+            for pin in (left, right):
+                folder = PurePosixPath('.designx-cache/modelscope', pin['revision']) / PurePosixPath(path).parent
+                cache = checked_child(directory, str(folder))
+                row = index(cache)[item]
+                if (row['source_path'] != template or tuple(row[key] for key in FACETS) != route
+                        or row['download'] != f'bundles/{item}.zip'
+                        or type(row['pages']) is not int or row['pages'] < 1):
+                    return False
+                bundle = checked_child(cache, row['download'])
+                if not bundle.is_file():
+                    return False
+                validate_bundle(bundle, row)
+                digests.append(row['sha256'])
+        except (OSError, ValueError, KeyError, TypeError, BadZipFile, RuntimeError, CompressionError, EOFError):
+            # Missing, unreadable and malformed evidence all retain the original conflict.
+            return False
+        return digests[0] == digests[1]
+
+    return matches_pin
+
+
+def pull_effects(rows, diff):
+    """The merged log contains the remote history followed by the local-only batches."""
+    split = len(rows) - diff['local_only']
+    effects = {row['item_id']: row for row in rows[diff['base_count']:]}
+    restored = set()
+    if diff['local_only']:
+        remote = {row['item_id']: row['op'] for row in rows[:split]}
+        restored = {item for item, row in effects.items()
+                    if row['op'] == 'add' and remote.get(item) == 'delete'}
+    return effects, restored
+
+
+def check_pull_effects(output, effects):
+    if not effects:
+        return
+    items = read_snapshot(output).items
+    for item, row in effects.items():
+        matches = (item not in items if row['op'] == 'delete'
+                   else item in items and items[item][1] == row['path'])
+        require(matches, f"Pull conflict: latest {row['op']} for {item} disagrees with the catalog and search index.")
+
+
 def pull_records(directory, repo=None):
     directory = Path(directory).expanduser().absolute()
     directory.mkdir(parents=True, exist_ok=True)
@@ -320,8 +397,13 @@ def pull_records(directory, repo=None):
             can_rebase = base == temp / 'base' / 'historical'
             diff = merge_logs(base, directory, remote, output, author_witness=author_witness(remote, origin),
                               allow_official_rebase=can_rebase)
-            merge_catalog(base, directory, remote, output)
+            _, rows = read_log(output)
+        effects, restored = pull_effects(rows, diff)
+        if present:
+            merge_catalog(base, directory, remote, output, restored=restored,
+                          same_source=cached_source_witness(directory, origin))
         validate(output)
+        check_pull_effects(output, effects)
         changed = install(directory, output, origin)
         return {'status': 'merged' if changed else 'up-to-date', 'directory': str(directory),
                 'source': origin, 'updated': changed, 'operations': diff}

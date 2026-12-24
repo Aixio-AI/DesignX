@@ -49,8 +49,10 @@ def same_source_file(source, origin):
 
 def pin_upstream_sources(base, personal, official, output, origin):
     """Point newly imported or revised official templates to their actual asset source."""
-    added = template_ids(output) - template_ids(personal)
-    if not added and same_public_records(base, official):
+    active = template_ids(output)
+    previous = template_ids(personal)
+    added = active - previous
+    if active == previous and same_public_records(base, official):
         return
     path = output / 'catalog.json'
     catalog = read_object(path.read_text(encoding='utf-8'))
@@ -58,19 +60,29 @@ def pin_upstream_sources(base, personal, official, output, origin):
     overrides = meta.get('designx_item_sources', {})
     if not isinstance(overrides, dict):
         raise ValueError('Catalog metadata designx_item_sources must map template IDs to sources.')
-    added.difference_update(overrides)
+    removed = overrides.keys() & (previous - active)
+    if removed:
+        overrides = {k: v for k, v in overrides.items() if k not in removed}
     previously_pinned = {item for item, value in overrides.items()
                          if same_source_file(value, origin) and value.get('revision') != origin['revision']}
     default = meta.get('designx_source')
     stale_default = default is None or (same_source_file(default, origin) and default != origin)
-    if not (added or previously_pinned or stale_default):
+    if not (added or removed or previously_pinned or stale_default):
         return
 
     upstream_meta = read_object((official / 'catalog.json').read_text(encoding='utf-8'))['_meta']
     source = upstream_meta.get('designx_source') or origin
     if same_source_file(source, origin):
         source = origin
-    changes = {} if meta.get('designx_source') == source else dict.fromkeys(sorted(added), source)
+    upstream_pins = upstream_meta.get('designx_item_sources', {})
+    if not isinstance(upstream_pins, dict):
+        raise ValueError('Invalid upstream template source overrides.')
+    # A restored ID can have a different archive path, even with exactly the same images.
+    changes = {}
+    for item in sorted(added):
+        current = upstream_pins.get(item, source)
+        if overrides.get(item, default) != current:
+            changes[item] = current
 
     # Respect explicit source overrides in the new official catalog. Advance a
     # fork's stale official pin only for a changed template that takes the new
@@ -82,12 +94,15 @@ def pin_upstream_sources(base, personal, official, output, origin):
         candidates = previously_pinned
         if stale_default and default != source:
             candidates.update(old.keys() - overrides.keys())
-        candidates.difference_update(upstream_meta.get('designx_item_sources', {}))
+        candidates.difference_update(upstream_pins)
         for item in sorted(candidates & old.keys() & latest.keys()):
             if old[item] != latest[item] and merged.get(item) == latest[item]:
                 changes[item] = source
-    if changes:
-        meta['designx_item_sources'] = {**overrides, **changes}
+    if removed or changes:
+        if overrides or changes:
+            meta['designx_item_sources'] = {**overrides, **changes}
+        else:
+            meta.pop('designx_item_sources', None)
         write_catalog(output, catalog)
 
 

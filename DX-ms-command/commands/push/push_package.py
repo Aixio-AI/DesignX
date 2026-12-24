@@ -141,7 +141,9 @@ def stage_package(directory, staged, from_workspace, previous):
 
 
 def push_package(directory, repo=None, path=None, expected_parent=None, prior_folders=()):
-    from .package_files import validate_package
+    from .package_files import require_pyarrow, validate_package
+    require_pyarrow()
+
     from ms_hub import FileAddition, ModelScopeApi, get_token, RepositoryNotFoundError
 
     directory = Path(directory).expanduser().absolute()

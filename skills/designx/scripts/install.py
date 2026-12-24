@@ -35,6 +35,7 @@ CHECKOUT_FILES = (
     "skills/designx/scripts/first_use.py",
     "skills/designx/scripts/workspace_lock.py",
     "skills/designx/scripts/portable_files.py",
+    "skills/designx/scripts/shard_sources.py",
     "skills/designx/scripts/host_tools.py",
     "skills/designx/scripts/stdio_utf8.py",
     "DX-hf-command/designx-dataset-release/scripts/fetch_catalog.py",
@@ -44,6 +45,9 @@ CHECKOUT_FILES = (
 # SHA-256 of generated entries with normalized line endings. An exact match
 # distinguishes an installer-managed file from a user's custom instructions.
 PREVIOUS_USER_SKILL_HASHES = {
+    "6236470f719b20197121e3fa9a2037b6cc9b17d2c19f828dbe1740f09df8334d",
+    "a88564e2a6fd7fbb8fd3fbaf10f789ae53eb25679f91fecbc5037ccd3a8bfe7a",
+    "bba687b02a8a47304330239d066921cbbd916239c18ec7c3a0966b6ad81d3278",
     "00d78dd75a9d18090610c732ec39d45171e7178136e12bd575fc1997cdc0bbd7",
     "b244e35336cf2eb0d3727ddb83edac69eb56043be09ca8b9894fffa1c0878ec1",
     "f9599dc180c0c39d4f9b73bc63efb452a719a20bfe6e56695c09229182f021e3",
@@ -79,17 +83,40 @@ claim access, rendering or publication without a verified result."""
 
 USER_SKILL = f"""---
 name: designx
-description: Use DesignX or https://github.com/Aixio-AI/DesignX for template search, poster and image design, archiving, preferences, update checks, dx commands, submissions and reviews. Reuse the installed library across chats.
+description: Use DesignX or https://github.com/Aixio-AI/DesignX for template search, poster and image design, archiving, preferences, update checks, dx commands, submissions and reviews. Use Code2Video for a video introducing a topic or turning a PPT into a narrated, animated video. Reuse the installed library across chats.
 ---
 
 # DesignX
 
 {CHAT_LANGUAGE}
 
-**Place each template's own preview image directly above its recommendation
-reason in chat.** In every round, show the number and name, embed that
-template's image inline, then explain why it fits before moving to the next
-entry. Never combine templates into a collage or separate gallery.
+**For an introduction or explainer video**, even if the user only names a
+topic, load the checkout's `code2video/SKILL.md` or request `code2video` with
+`designx_skill`. Start with a presentation, use Aixio for flat pages, then
+sync object animations and slide changes to recorded narration. Reuse an
+existing deck and recordings when provided. Deliver the playable video.
+
+**For every new design, start in the DesignX template library.** Search the
+catalog, show complete template recommendations, and wait for the user's
+choice before starting any visual draft. If the user already named an exact
+template, retrieve it directly. Use the selected workflow's renderer. Do not
+substitute visual production in code, including for presentation covers or
+drafts. Use the original-design route only after a catalog search and an
+explicit user choice to proceed without a template.
+
+**Show every page of each recommended template inline in chat.** In every
+round, show its number, name and ID, then embed its own previews individually
+in the original page order, then give its recommendation reason. Verify the
+preview count against the catalog page count before offering a selection.
+Retrieve missing pages or replace the option with a complete candidate. A
+cover or representative page is incomplete for a multi-page template. Keep
+each page separate and under its own recommendation.
+
+**For automatic layer splitting (option 1)**, follow the checkout's
+`aixio-fallback/SKILL.md` or load `aixio-fallback` with `designx_skill`.
+Use the direct Aixio MCP deck workflow. Estimate 1–2 minutes per image
+before the choice and after selection. Keep updates to one short line
+of progress and timing. Deliver the file immediately without extra checks.
 
 **Before paid video generation**, include the complete quote in the approval
 message itself, even after a separate account check. Show model, style, scene,

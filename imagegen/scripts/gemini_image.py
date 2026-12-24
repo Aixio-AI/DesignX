@@ -14,9 +14,9 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 if __package__:
-    from .image_output import save_image, utf8_console
+    from .image_output import decode_image, require_image_decoder, save_image, utf8_console
 else:
-    from image_output import save_image, utf8_console
+    from image_output import decode_image, require_image_decoder, save_image, utf8_console
 
 
 DEFAULT_MODEL = "gemini-nano-banana-3"
@@ -29,7 +29,6 @@ INPUT_TYPES = {
     ".heic": "image/heic",
     ".heif": "image/heif",
 }
-SIGNATURES = {"image/png": b"\x89PNG\r\n\x1a\n", "image/jpeg": b"\xff\xd8\xff"}
 
 
 def _image_part(path: Path) -> dict[str, str]:
@@ -103,8 +102,9 @@ def _output_image(response: dict, mime_type: str) -> bytes:
                 image = base64.b64decode(part["data"], validate=True)
             except (ValueError, TypeError):
                 raise ValueError("Gemini returned invalid image data.") from None
-            if not image.startswith(SIGNATURES[mime_type]):
-                raise ValueError("Gemini returned image data that does not match its declared format.")
+            with decode_image(image) as decoded:
+                if decoded.format != mime_type.split("/")[1].upper():
+                    raise ValueError("Gemini returned image data that does not match its declared format.")
             return image
     raise ValueError("Gemini did not return a generated image.")
 
@@ -144,6 +144,7 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("Set GEMINI_API_KEY or GOOGLE_API_KEY for the Gemini API.")
         if not all(33 <= ord(character) <= 126 for character in api_key):
             raise ValueError("The Gemini API key contains invalid characters.")
+        require_image_decoder()
         image = _output_image(_call_api(payload, api_key), mime_type)
         save_image(image, args.out, args.force)
     except (OSError, ValueError) as exc:

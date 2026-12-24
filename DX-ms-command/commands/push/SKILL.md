@@ -17,6 +17,10 @@ python dx --platform ms push "STAGING_DIR" --repo "AUTHOR_REPO" --expected-paren
 
 ## Prepare the package
 
+Check that the Python environment running `dx push` can import `pyarrow.parquet` before publication. If needed, install it with `python -m pip install pyarrow` in that environment. Ordinary template searches do not need PyArrow.
+
+For a locally authored template, keep its complete archive together. The packager compares the rebuilt ZIP with its published digest, including changes to `SKILL.en.md`, metadata, plotting code and example data. Keep the template ID when the reference images are unchanged. For searchable changes, update the matching SQLite document too.
+
 Use the requested local workspace as the source when it has valid `catalog.json`, `search-index.sqlite3`, and `operations.json`. For archived templates, packaging uses the existing records and template files. Initialize records from a source only for a requested setup or when building a library that lacks the required records.
 
 1. Check the contributor’s account with `ms-hub whoami --endpoint https://www.modelscope.cn`. When sign-in is needed, follow the [ModelScope access-token login](../SKILL.md#sign-in-to-modelscope) with an account that can write to the destination. For a missing personal Dataset, `dx push` creates the destination and publishes the complete local workspace package to it. Ask before saving the destination for reuse. With permission, save only the repo ID and optional folder in the workspace’s `.designx/modelscope/repo.json`.

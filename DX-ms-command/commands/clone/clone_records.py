@@ -159,8 +159,11 @@ def install(directory, stage, origin, *, replace_source=False):
             continue
         require(target.is_file(), f'Expected a regular file at {target}.')
         if name == SOURCE_RECORD:
-            matches = read_object(target.read_text(encoding='utf-8')) == origin
+            saved = read_object(target.read_text(encoding='utf-8'))
+            matches = saved == origin
             if not matches and replace_source:
+                require(all(saved[k] == origin[k] for k in ('repo_id', 'revision', 'path')),
+                        'Refusing to replace the saved workspace source during recovery.')
                 source_update = target
                 continue
         elif name == 'operations.json' and is_official(origin['repo_id']):
@@ -259,11 +262,8 @@ def select_records(directory, source, existing, origin):
     if origin and (default or revision in (None, origin['revision'])):
         if pair_present and is_official(origin['repo_id']):
             return {}, origin, False
-        # Existing root records anchor partial recovery to the same source revision.
-        if existing or not default:
-            repo = origin['repo_id']
-            revision = origin['revision']
-            catalog_path = origin['path']
+        # The saved origin remains authoritative even when all three root files are missing.
+        repo, revision, catalog_path = origin['repo_id'], origin['revision'], origin['path']
 
     if is_official(repo) and catalog_path == 'catalog.json' and (
         revision is None or re.fullmatch(r'[0-9a-f]{40}', revision)
@@ -273,8 +273,6 @@ def select_records(directory, source, existing, origin):
             downloads, pinned = cached
             return downloads, pinned, False
 
-    if origin and default and not existing:
-        repo, revision, catalog_path = origin['repo_id'], origin['revision'], origin['path']
     if pair_present and 'operations.json' not in existing and is_official(repo) and origin is None:
         raise ValueError('Cannot initialize operations.json without a verified source for the existing catalog. '
                          'Provide its matching pinned catalog and search index in the legacy cache.')

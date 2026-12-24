@@ -1,4 +1,4 @@
 interface:
   display_name: "Design Template Librarian v2"
-  short_description: "Search the full catalog and rank templates by fit"
-  default_prompt: "Use $classify-design-figure to search the full catalog and recommend up to 10 templates for my brief, reusing downloaded files and fetching missing files as needed."
+  short_description: "Find templates or add references to your local library"
+  default_prompt: "Use $classify-design-figure for template requests. For recommendations, review the full catalog, rank the inspected candidates with dx recommend, keep the first six independent of preferences and show ten distinct templates when available. Broaden if necessary. Record only a confirmed selection with dx preferences. Use dx add for local additions."

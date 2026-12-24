@@ -17,7 +17,7 @@ INDEX = 'search-index.sqlite3'
 MISSING = object()
 
 
-def merge_value(base, local, remote, path):
+def merge_value(base, local, remote, path, *, same_source=None):
     if local == remote or remote == base:
         return local
     if local == base:
@@ -27,13 +27,25 @@ def merge_value(base, local, remote, path):
     # could silently select a revision from another repository.
     source = path[:2] in (('_meta', 'designx_source'), ('_meta', 'designx_catalog_source'))
     item_source = len(path) == 3 and path[:2] == ('_meta', 'designx_item_sources')
-    if not (source or item_source) and isinstance(local, dict) and isinstance(remote, dict):
+    if item_source and same_source is not None and same_source(path[2], local, remote):
+        return remote
+    if source or item_source:
+        def describe(value):
+            if not isinstance(value, dict):
+                return 'absent or invalid'
+            return f"{value.get('repo_id')}@{value.get('revision')}/{value.get('path')}"
+
+        hint = ("Check both pinned browse indexes and ZIPs in .designx-cache/modelscope/<revision>/ "
+                "before retrying. If the archives differ, choose which revision to keep."
+                if item_source else "Choose the verified source revision before retrying the pull.")
+        raise ValueError(f"Pull conflict at {'.'.join(path)}: local {describe(local)}, remote {describe(remote)}. {hint}")
+    if isinstance(local, dict) and isinstance(remote, dict):
         if base is MISSING or isinstance(base, dict):
             previous = {} if base is MISSING else base
             merged = {}
             for key in dict.fromkeys((*local, *remote)):
                 value = merge_value(previous.get(key, MISSING), local.get(key, MISSING),
-                                    remote.get(key, MISSING), (*path, key))
+                                    remote.get(key, MISSING), (*path, key), same_source=same_source)
                 if value is not MISSING:
                     merged[key] = value
             return merged
@@ -139,10 +151,13 @@ def write_merged(output, catalog, items, header, local, remote):
         db.commit()
 
 
-def merge_catalog(base_dir, local_dir, remote_dir, output_dir, *, same_asset=None):
+def merge_catalog(base_dir, local_dir, remote_dir, output_dir, *, same_asset=None, restored=(), same_source=None):
     """Merge three validated snapshots into an empty staging directory."""
     for first, second, selected in ((local_dir, remote_dir, local_dir), (base_dir, local_dir, remote_dir),
                                     (base_dir, remote_dir, local_dir)):
+        if restored and selected == remote_dir:
+            # A delete followed by a pending re-add can leave the local bytes identical to base.
+            continue
         if all(filecmp.cmp(first / name, second / name, shallow=False) for name in (CATALOG, INDEX)):
             for name in (CATALOG, INDEX):
                 shutil.copyfile(selected / name, output_dir / name)
@@ -155,6 +170,11 @@ def merge_catalog(base_dir, local_dir, remote_dir, output_dir, *, same_asset=Non
         before = base.items.get(item_id, MISSING)
         ours = local.items.get(item_id, MISSING)
         theirs = remote.items.get(item_id, MISSING)
+        if item_id in restored:
+            require(ours is not MISSING and theirs is MISSING,
+                    f'Pull conflict: unexpected catalog entries for restored template {item_id}.')
+            items[item_id] = ours
+            continue
         if (same_asset is not None and before is MISSING and ours is not MISSING and theirs is not MISSING
                 and ours != theirs and same_asset(item_id, ours, theirs)):
             items[item_id] = ours
@@ -166,7 +186,7 @@ def merge_catalog(base_dir, local_dir, remote_dir, output_dir, *, same_asset=Non
 
     if local.catalog == remote.catalog or remote.catalog == base.catalog:
         catalog = local.catalog
-    elif local.catalog == base.catalog:
+    elif local.catalog == base.catalog and not restored:
         catalog = remote.catalog
     else:
         incoming_meta = remote.catalog['_meta']
@@ -179,7 +199,22 @@ def merge_catalog(base_dir, local_dir, remote_dir, output_dir, *, same_asset=Non
                 incoming_meta['designx_item_sources'] = remaining
             else:
                 del incoming_meta['designx_item_sources']
-        meta = merge_value(base.catalog['_meta'], local.catalog['_meta'], incoming_meta, ('_meta',))
+        local_meta = local.catalog['_meta']
+        pins = local_meta.get('designx_item_sources')
+        if isinstance(pins, dict):
+            # A removed template may leave an old source override behind. On restoration
+            # there is no local asset to retain in preference to the incoming source.
+            restored_pins = pins.keys() & (remote.items.keys() - local.items.keys() - base.items.keys())
+            if restored_pins:
+                local_meta = dict(local_meta)
+                local_meta['designx_item_sources'] = {k: v for k, v in pins.items() if k not in restored_pins}
+
+        def equivalent(item, left, right):
+            record = local.items.get(item)
+            return (same_source is not None and record is not None and record == remote.items.get(item)
+                    and same_source(item, record, left, right))
+
+        meta = merge_value(base.catalog['_meta'], local_meta, incoming_meta, ('_meta',), same_source=equivalent)
         catalog = build_catalog(meta, base, local, remote, items)
     header = merge_value(base.header, local.header, remote.header, ('search-index', 'header'))
     write_merged(output_dir, catalog, items, header, local, remote)

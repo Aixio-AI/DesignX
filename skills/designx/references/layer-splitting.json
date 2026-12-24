@@ -1,0 +1,19 @@
+{
+  "zh": {
+    "option_1": "1. **自动拆分图层**，用 Aixio 转为可编辑 PPT。可使用账户中的免费体验额度。",
+    "option_1_basic": "1. **自动拆分图层**，用 Aixio 转为可编辑 PPT。",
+    "confirm_total": "本次共需 {credits} 积分，确认开始吗？",
+    "estimate": "Aixio 拆层预计需要 {count}–{upper} 分钟（共 {count} 张图）。",
+    "progress": "{stage} · 预计共 {count}–{upper} 分钟",
+    "uploading": "上传中",
+    "queued": "排队中",
+    "running": "拆层中",
+    "downloading": "正在下载 PPTX",
+    "overdue": "仍在处理中 · 剩余时间暂时无法估计",
+    "elapsed": "已用时 {elapsed}",
+    "waiting": "Aixio 已受理，已等待 {wait}。",
+    "delayed": "已超过预计时间。{status}，暂时无法预计完成时间。{next_check}。",
+    "import_blocked": "文件已传完，项目无法读取原图。Aixio 拆层尚未提交。",
+    "verified": "已验证 {pages} 页 PPT，含 {text_boxes} 个可编辑文本框和 {pictures} 张独立图片。"
+  }
+}

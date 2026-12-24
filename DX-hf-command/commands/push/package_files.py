@@ -13,8 +13,9 @@ from portable_files import checked_child, is_portable_path, portable_path_key
 from preview_paths import preview_path, row_preview_names, validate_preview
 from pull.catalog_merge import read_snapshot
 from pull.log_merge import read_log
+from shard_sources import manifest_name, validate_source
 from templates import asset_sha256, matches, TEMPLATE_ID
-from .shards import MANIFEST, prefix, validate_manifest
+from .shards import LEGACY_MANIFEST, prefix, validate_manifest
 
 
 BROWSE = ('browse/templates.json', 'browse/templates.json.gz', 'browse/templates.parquet')
@@ -39,13 +40,19 @@ def stream_hash(stream):
     return digest.hexdigest()
 
 
-def browse_rows(directory):
+def require_pyarrow():
+    """Load the publication-only dependency before starting any package work."""
     try:
         import pyarrow as pa
         import pyarrow.parquet as pq
     except ImportError as error:
-        raise ValueError('Install pyarrow to validate the DesignX browse index.') from error
+        raise ValueError('Publishing requires pyarrow. Run `python -m pip install pyarrow` '
+                         'in the environment used for dx push.') from error
+    return pa, pq
 
+
+def browse_rows(directory):
+    pa, pq = require_pyarrow()
     raw = (directory / BROWSE[0]).read_bytes()
     with gzip.open(directory / BROWSE[1], 'rb') as stream:
         require(stream.read(len(raw) + 1) == raw, 'Browse gzip differs from browse/templates.json.')
@@ -187,19 +194,27 @@ def author_add(operation):
         key in operation for key in ('source', 'discussion_url', 'applied_commit'))
 
 
-def validate_official_sources(metadata, sequences):
-    # Staging precedes the first asset commit. Once bound, every item needs a valid pin.
-    if 'designx_item_sources' not in metadata:
-        return
-    sources = metadata['designx_item_sources']
-    require(isinstance(sources, dict) and sources.keys() == sequences.keys(),
-            'Official source overrides must cover the active template IDs.')
-    for item, sequence in sequences.items():
-        source = sources[item]
-        require(isinstance(source, dict) and source.get('repo_id') == DEFAULT_SOURCE
-                and matches(source.get('revision'), '[0-9a-f]{40}')
-                and source.get('path') == prefix(sequence) + 'catalog.json',
-                f'{item}: invalid official shard source.')
+def select_manifest(names, repo_id):
+    """Read a legacy manifest only if no current manifest exists for the destination."""
+    current = manifest_name(repo_id)
+    require(not (current in names and LEGACY_MANIFEST in names),
+            f'Conflicting shard manifests: {current} and {LEGACY_MANIFEST}.')
+    if current in names:
+        return current
+    if LEGACY_MANIFEST in names:
+        return LEGACY_MANIFEST
+    return None
+
+
+def read_manifest(path, name, repo_id=None):
+    """Check both the declared owner and the filename, including hyphenated IDs."""
+    data = read_object(path.read_text(encoding='utf-8'))
+    if name == LEGACY_MANIFEST and 'repo_id' not in data:
+        return {'repo_id': repo_id, **data} if repo_id else data
+    repo_id = repo_id or data.get('repo_id')
+    validate_source(data, repo_id)
+    require(name in (LEGACY_MANIFEST, manifest_name(repo_id)), 'Shard manifest filename differs from its source.')
+    return data
 
 
 def validate_shard_indexes(directory, rows, sequences, catalog):
@@ -212,12 +227,14 @@ def validate_shard_indexes(directory, rows, sequences, catalog):
         require(browse_rows(shard) == subset, f'{folder}browse indexes differ from the root inventory.')
         validate_catalog_index(shard)
         snapshot = read_snapshot(shard)
+        require('designx_item_sources' not in snapshot.catalog['_meta'], 'Unexpected source pins in shard catalog.')
         expected = {row['id']: catalog.items[row['id']] for row in subset}
         require(snapshot.items == expected, f'{folder}catalog or search documents differ from the root.')
     return names
 
 
-def validate_package(directory, *, existing_rows=(), previous_manifest=None, official=False, indexes_only=False):
+def validate_package(directory, *, existing_rows=(), previous_manifest=None, official=False, indexes_only=False,
+                     repo_id=None, legacy_input=False):
     """Return only checked local files. Unchanged remote assets may be omitted from a staged update."""
     directory = Path(directory)
     require(directory.is_dir() and not directory.is_symlink(), 'Expected a regular staging directory.')
@@ -225,24 +242,33 @@ def validate_package(directory, *, existing_rows=(), previous_manifest=None, off
     for name in names:
         staged_file(directory, name)
     if official:
+        require(not checked_child(directory, 'operations.json').exists(),
+                'Exclude the author log operations.json from official releases.')
         validate_catalog_index(directory)
         operations = []
     else:
         validate(directory)
         _, operations = read_log(directory)
     catalog = read_snapshot(directory)
+    if not legacy_input:
+        require('designx_item_sources' not in catalog.catalog['_meta'],
+                'Store shard sources in a separate repository manifest.')
     latest = {op['item_id']: op for op in operations}
     existing = {row['id']: row for row in existing_rows}
     rows = browse_rows(directory)
-    manifest = staged_file(directory, MANIFEST, optional=previous_manifest is None and not official)
+    if official:
+        repo_id = DEFAULT_SOURCE
+    candidates = [p.name for p in directory.iterdir() if p.name.endswith('-shards.json') or p.name == LEGACY_MANIFEST]
+    require(len(candidates) <= 1, 'Expected a single destination shard manifest in the staged package.')
+    manifest = candidates[0] if candidates else None
+    require(manifest or (previous_manifest is None and not official), 'Missing repository shard manifest.')
     if manifest:
-        data = read_object(manifest.read_text(encoding='utf-8'))
+        data = read_manifest(staged_file(directory, manifest), manifest, repo_id)
         validate_manifest(data, rows, previous_manifest)
         sequences = data['sequence_by_id']
         if official:
             require(sequences.keys() == catalog.items.keys(), 'Official shard inventory must cover the entire catalog.')
-            validate_official_sources(catalog.catalog['_meta'], sequences)
-        names.append(MANIFEST)
+        names.append(manifest)
     seen = set()
     for row in rows:
         require(isinstance(row, dict) and set(row) == set(COLUMNS), 'Invalid browse row.')

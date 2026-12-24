@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Archive one visual or image-folder template into an array-based tree."""
+"""Archive one template or an ordered batch in the local DesignX library."""
 
 import argparse
 import hashlib
@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import stat
 import tempfile
 import unicodedata
@@ -14,6 +15,7 @@ from pathlib import Path
 
 from library_paths import (archive_lock, checked_child, configure_utf8, is_portable_path,
                            template_directory, template_paths_by_id)
+from catalog_index import install_catalog, search_document
 
 
 HIERARCHY = ("type", "scenario", "purpose", "domain", "subject")
@@ -83,6 +85,12 @@ def validate_record(record):
     for key in ("visual_styles", "color_palettes", "content_keywords", "style", "vocabulary_decisions"):
         if not isinstance(record.get(key), list):
             die(f"{key} must be an array")
+    for key in ("domain_path", "subject_path", "secondary_purposes"):
+        if key in record and not isinstance(record[key], list):
+            die(f"{key} must be an array when provided")
+    for decision in record["vocabulary_decisions"]:
+        if not isinstance(decision, dict) or not isinstance(decision.get("facet"), str):
+            die("Each vocabulary decision must be an object with a facet.")
     if not 1 <= len(record["visual_styles"]) <= 2:
         die("visual_styles must contain 1 or 2 controlled labels")
     if not 1 <= len(record["color_palettes"]) <= 3:
@@ -106,9 +114,6 @@ def validate_record(record):
         for value in facet_values(record)[facet]:
             if not snake(value):
                 die(f"detailed {facet} tag must be snake_case: {value!r}")
-    for key in ("domain_path", "subject_path", "secondary_purposes"):
-        if key in record and not isinstance(record[key], list):
-            die(f"{key} must be an array when provided")
     rendering_method = record.get("rendering_method")
     if rendering_method not in (None, "python"):
         die("rendering_method must be omitted or 'python'")
@@ -163,8 +168,10 @@ def apply_vocabulary(record, meta):
             elif decision.get("action") == "create":
                 if existing:
                     die(f"cannot create existing or aliased {facet}:{value}; reuse {existing}")
-                if not decision.get("reason", "").strip():
+                if not isinstance(decision.get("reason"), str) or not decision["reason"].strip():
                     die(f"new {facet}:{value} needs a necessity reason")
+                if not isinstance(decision.get("aliases", []), list):
+                    die(f"aliases must be an array for {facet}:{value}")
                 canonical = value.strip()
                 vocabulary.append(canonical)
                 vocabulary.sort(key=lambda item: norm(item))
@@ -183,6 +190,7 @@ def apply_vocabulary(record, meta):
     record["purpose"] = values_by_facet["purpose"][0]
     record["secondary_purposes"] = list(dict.fromkeys(values_by_facet["purpose"][1:]))
     record["domain"] = values_by_facet["domain"][0]
+    record["subject"] = values_by_facet["subject"][0]
     record["visual_styles"] = list(dict.fromkeys(values_by_facet["visual_style"]))
     record["color_palettes"] = list(dict.fromkeys(values_by_facet["color_palette"]))
     record["content_keywords"] = sorted(set(values_by_facet["content_keywords"]))
@@ -434,7 +442,7 @@ def source_images(source):
         return [(source.name, source)]
     if source.is_dir():
         images = [path for path in source.rglob("*")
-                  if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES]
+                  if path.suffix.lower() in IMAGE_SUFFIXES and path.is_file() and not path.is_symlink()]
         images.sort(key=lambda path: unicodedata.normalize("NFC", path.relative_to(source).as_posix()))
         if not images:
             die(f"asset folder contains no supported image files: {source}")
@@ -503,34 +511,42 @@ def read_english_skill(path):
     return content
 
 
-def archive(library, images, record, english_skill_path, code, example_data):
-    catalog_path = checked_child(library, "catalog.json")
-    catalog = load_json(catalog_path)
-    meta = catalog.get("_meta")
+def placeholder_skill(content):
+    """A placeholder-only document can be archived for reference, but cannot guide a render."""
+    text = content.decode("utf-8-sig").strip()
+    text = re.sub(r"\A---\r?\n.*?\r?\n---(?:\r?\n|$)", "", text, count=1, flags=re.DOTALL)
+    return norm(text) in {"", "todo", "to do", "tbd", "placeholder", "coming soon"}
+
+
+def load_catalog(path):
+    catalog = load_json(path)
+    meta = catalog.get("_meta") if isinstance(catalog, dict) else None
     if not isinstance(meta, dict) or meta.get("schema_version") != "5.0":
         die("catalog must use seven-facet array-tree schema_version 5.0")
+    return catalog
 
+
+def _stage_template(library, staging, catalog, templates, legacy, documents,
+                    images, record, english_skill_path, code, example_data):
     digest = asset_digest(images)
     template_id = f"tpl-{digest[:20]}"
-    templates = catalog_templates(catalog)
-    for item, skill_path in templates.items():
-        # Current IDs already identify the image sequence. Older names need a digest check.
-        if item != template_id and re.fullmatch(r"tpl-[0-9a-f]{20}", item):
-            continue
-        previous = existing_hash(library, skill_path)
-        if previous == digest:
-            print(json.dumps({"status": "duplicate", "skill_path": skill_path}, indent=2))
-            return
-        if item == template_id:
-            if previous is None:
-                die(f"{template_id} already exists at {skill_path}. Retrieve it to verify the full image digest.")
-            die(f"Conflicting image digests for template ID {template_id} at {skill_path}.")
+    if template_id in templates:
+        path = templates[template_id]
+        previous = existing_hash(staging if path in documents else library, path)
+        if previous is None:
+            die(f"{template_id} already exists at {path}. Retrieve it to verify the full image digest.")
+        if previous != digest:
+            die(f"Conflicting image digests for template ID {template_id} at {path}.")
+        return {"status": "duplicate", "skill_path": path}
+    if digest in legacy:
+        return {"status": "duplicate", "skill_path": legacy[digest]}
 
+    meta = catalog["_meta"]
+    apply_vocabulary(record, meta)
     if english_skill_path is None and record.get("rendering_method") != "python":
         die("new image templates require --english-skill pointing to a prepared SKILL.en.md")
     english_skill = read_english_skill(english_skill_path) if english_skill_path is not None else None
 
-    apply_vocabulary(record, meta)
     skill_path = f"items/{slug(record['type'])}/{template_id}"
     item_dir = template_directory(library, skill_path)
     if item_dir.exists():
@@ -572,6 +588,8 @@ def archive(library, images, record, english_skill_path, code, example_data):
         "structure": record["structure"],
         "style": record["style"],
     }
+    if record.get("generation_ready") is False or (english_skill and placeholder_skill(english_skill)):
+        metadata["generation_ready"] = False
     if record.get("rendering_method") == "python":
         metadata["rendering_method"] = "python"
         metadata["python_plot"] = record["python_plot"]
@@ -579,63 +597,92 @@ def archive(library, images, record, english_skill_path, code, example_data):
     template_paths.append(skill_path)
     template_paths.sort()
 
+    staged_item = template_directory(staging, skill_path)
+    (staged_item / "assets").mkdir(parents=True)
+    staged_images = [(name, staged_item / "assets" / name) for name in references]
+    for (_, image), (_, staged_image) in zip(images, staged_images):
+        preserve_asset(image, staged_image)
+    if asset_digest(staged_images) != digest:
+        die("Reference images changed during archiving; retry with the current images")
+    metadata.update(measure_assets(staged_images))
+    if metadata.get("rendering_method") == "python":
+        (staged_item / "scripts").mkdir()
+        (staged_item / "references").mkdir()
+        shutil.copy2(code, staged_item / "scripts" / "reference_plot.py")
+        shutil.copy2(example_data, staged_item / "references" / "example_data.json")
+    (staged_item / "metadata.json").write_text(
+        json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    staged_skill = staged_item / TEMPLATE_SKILL_FILENAME
+    if english_skill is None:
+        staged_skill.write_text(make_skill(metadata, references), encoding="utf-8")
+    else:
+        staged_skill.write_bytes(english_skill)
+
+    documents[skill_path] = search_document(metadata)
+    templates[template_id] = skill_path
+    return {"status": "created", "id": template_id, "skill_path": skill_path,
+            "reference_asset_count": len(references)}
+
+
+def archive_batch(library, jobs):
+    """Called under archive_lock. Stage one batch and append only its new templates."""
+    catalog_path = checked_child(library, "catalog.json")
+    catalog = load_catalog(catalog_path)
+    templates = catalog_templates(catalog)
+    legacy = {existing_hash(library, path): path for item, path in templates.items()
+              if not re.fullmatch(r"tpl-[0-9a-f]{20}", item)}
+    documents = {}
     with tempfile.TemporaryDirectory(prefix=".archive-", dir=library) as directory:
         staging = Path(directory)
-        staged_item = staging / "item"
-        (staged_item / "assets").mkdir(parents=True)
-        staged_images = [(name, staged_item / "assets" / name) for name in references]
-        for (_, image), (_, staged_image) in zip(images, staged_images):
-            preserve_asset(image, staged_image)
-        if asset_digest(staged_images) != digest:
-            die("Reference images changed during archiving; retry with the current images")
-        metadata.update(measure_assets(staged_images))
-        if metadata.get("rendering_method") == "python":
-            (staged_item / "scripts").mkdir()
-            (staged_item / "references").mkdir()
-            shutil.copy2(code, staged_item / "scripts" / "reference_plot.py")
-            shutil.copy2(example_data, staged_item / "references" / "example_data.json")
-        (staged_item / "metadata.json").write_text(
-            json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        staged_skill = staged_item / TEMPLATE_SKILL_FILENAME
-        if english_skill is None:
-            staged_skill.write_text(make_skill(metadata, references), encoding="utf-8")
-        else:
-            staged_skill.write_bytes(english_skill)
-
+        results = []
+        for position, job in enumerate(jobs, 1):
+            try:
+                results.append(_stage_template(library, staging, catalog, templates, legacy, documents, *job))
+            except (SystemExit, ValueError, OSError) as error:
+                if len(jobs) > 1:
+                    die(f"Batch entry {position}: {str(error).removeprefix('ERROR: ')}")
+                raise
+        if not documents:
+            return results
         staged_catalog = staging / "catalog.json"
-        staged_catalog.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n",
-                                  encoding="utf-8")
+        staged_catalog.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         staged_catalog.chmod(stat.S_IMODE(catalog_path.stat().st_mode))
-        item_dir.parent.mkdir(parents=True, exist_ok=True)
-        staged_item.rename(item_dir)
-        try:
-            staged_catalog.replace(catalog_path)
-        except OSError:
-            shutil.rmtree(item_dir)
-            raise
-
-    print(json.dumps({"status": "created", "id": template_id,
-                      "skill_path": skill_path,
-                      "reference_asset_count": len(references)}, indent=2))
+        events = install_catalog(catalog_path, staged_catalog, templates.values(), documents,
+                                 additions=list(documents))
+        created = (result for result in results if result["status"] == "created")
+        for result, event in zip(created, events, strict=True):
+            result.update(event_id=event["event_id"], round=event["round"])
+        return results
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--asset", required=True)
-    parser.add_argument("--record", required=True)
-    parser.add_argument("--library", required=True)
-    parser.add_argument("--english-skill", type=Path,
-                        help="UTF-8 Markdown to archive as SKILL.en.md for a new image template")
-    parser.add_argument("--code")
-    parser.add_argument("--example-data")
-    args = parser.parse_args()
+def archive(library, images, record, english_skill_path, code, example_data):
+    """Single-template entry point for callers that already hold the archive lock."""
+    result, = archive_batch(library, [(images, record, english_skill_path, code, example_data)])
+    print(json.dumps(result, ensure_ascii=False, indent=2))
 
-    images = source_images(Path(args.asset).resolve())
-    library = Path(args.library).resolve()
-    record = load_json(Path(args.record).resolve())
+
+def _job(row, root):
+    fields = {"asset", "record", "english_skill", "code", "example_data"}
+    if not isinstance(row, dict) or row.keys() - fields:
+        die("Each batch item must specify record and asset, with optional english_skill, code and example_data")
+
+    def file(key, *, required=False):
+        value = row.get(key)
+        if value is None and not required:
+            return None
+        if not isinstance(value, str) or not value.strip():
+            die(f"Missing or invalid file path for {key}")
+        return (root / value).resolve()
+
+    record = row.get("record")
+    if not isinstance(record, dict):
+        record = load_json(file("record", required=True))
+    if not isinstance(record, dict):
+        die("candidate record must be a JSON object")
     validate_record(record)
-    code = Path(args.code).resolve() if args.code else None
-    example_data = Path(args.example_data).resolve() if args.example_data else None
+    images = source_images(file("asset", required=True))
+    code = file("code")
+    example_data = file("example_data")
     if record.get("rendering_method") == "python":
         if len(images) != 1:
             die("Python-rendered templates require exactly one bitmap reference")
@@ -648,9 +695,57 @@ def main():
         example_payload = load_json(example_data)
         if not isinstance(example_payload, (dict, list)):
             die("--example-data JSON must contain an object or array")
+    return images, record, file("english_skill"), code, example_data
 
-    with archive_lock(library):
-        archive(library, images, record, args.english_skill, code, example_data)
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="dx add" if argv is not None else None, description=__doc__,
+                                     allow_abbrev=False)
+    parser.add_argument("--library", "--directory", type=Path, required=argv is None,
+                        default=Path(__file__).resolve().parents[2],
+                        help="Destination library. dx add defaults to the checkout containing dx.")
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--record", help="Candidate JSON file")
+    inputs.add_argument("--batch", type=Path, help="JSON array of jobs. Relative paths use the batch file's folder.")
+    parser.add_argument("--asset", help="Reference image or directory of ordered reference pages")
+    parser.add_argument("--english-skill", help="UTF-8 Markdown to archive as SKILL.en.md for a new image template")
+    parser.add_argument("--code")
+    parser.add_argument("--example-data")
+    args = parser.parse_args(argv)
+    library = args.library.resolve()
+    if args.batch:
+        if any((args.asset, args.english_skill, args.code, args.example_data)):
+            parser.error("With --batch, place all template input paths in the batch file.")
+        root = args.batch.resolve().parent
+        rows = load_json(args.batch)
+        if not isinstance(rows, list) or not rows:
+            parser.error("--batch requires a nonempty JSON array.")
+    else:
+        root = Path.cwd()
+        if not args.asset:
+            parser.error("--asset is required when archiving a single template.")
+        rows = [dict(record=args.record, asset=args.asset, english_skill=args.english_skill,
+                     code=args.code, example_data=args.example_data)]
+
+    try:
+        jobs = []
+        for position, row in enumerate(rows, 1):
+            try:
+                jobs.append(_job(row, root))
+            except (SystemExit, ValueError, OSError) as error:
+                if args.batch:
+                    die(f"Batch entry {position}: {str(error).removeprefix('ERROR: ')}")
+                raise
+        with archive_lock(library):
+            if not args.batch:
+                return archive(library, *jobs[0])
+            results = archive_batch(library, jobs)
+        created = [row for row in results if row["status"] == "created"]
+        print(json.dumps({"status": "archived", "created": len(created), "duplicates": len(results) - len(created),
+                          "round": created[0]["round"] if created else None, "results": results},
+                         ensure_ascii=False, indent=2))
+    except (OSError, ValueError, sqlite3.Error) as error:
+        die(str(error))
 
 
 if __name__ == "__main__":

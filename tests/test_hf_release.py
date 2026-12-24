@@ -1,6 +1,7 @@
 """Exercise the official release helper entirely on disk."""
 from contextlib import closing
 from importlib.util import find_spec
+import json
 from pathlib import Path
 import shutil
 import sqlite3
@@ -31,7 +32,7 @@ class ReleaseTest(unittest.TestCase):
             root = Path(tmp)
             workspace = root / 'workspace'
             multi, single = make_library(workspace, DEFAULT_SOURCE)
-            (workspace / 'operations.json').unlink()
+            author_log = (workspace / 'operations.json').read_bytes()
             initial, bound, update = (root / name for name in ('initial', 'bound', 'update'))
             for folder in (initial, bound, update):
                 folder.mkdir()
@@ -42,13 +43,23 @@ class ReleaseTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'commit SHA'):
                 bind(initial, bound, 'main')
             bind(initial, bound, 'b' * 40)
+            self.assertFalse((bound / 'operations.json').exists())
+            self.assertEqual((workspace / 'operations.json').read_bytes(), author_log)
             self.assertFalse((bound / 'shards').exists())
             shutil.copytree(initial / 'shards', bound / 'shards')
             validate_package(bound, official=True)
+            (bound / 'operations.json').write_bytes(author_log)
+            with self.assertRaisesRegex(ValueError, 'operations.json'):
+                validate_package(bound, official=True, indexes_only=True)
+            (bound / 'operations.json').unlink()
             snapshot = read_snapshot(bound)
-            sources = snapshot.catalog['_meta']['designx_item_sources']
-            self.assertEqual(sources[multi], {'repo_id': DEFAULT_SOURCE, 'revision': 'b' * 40,
-                                              'path': 'shards/1/catalog.json'})
+            current = 'AIXIO-DesignX-shards.json'
+            self.assertFalse((bound / 'shards.json').exists())
+            self.assertEqual(before['repo_id'], DEFAULT_SOURCE)
+            self.assertEqual(json.loads((bound / current).read_bytes()), {**before, 'revision': 'b' * 40})
+            self.assertNotIn('designx_item_sources', snapshot.catalog['_meta'])
+            for name in ('catalog.json', 'search-index.sqlite3'):
+                self.assertEqual((initial / name).read_bytes(), (bound / name).read_bytes())
             self.assertEqual(snapshot.items, read_snapshot(initial).items)
 
             # SQLite can give identical documents a different byte layout after local maintenance.
@@ -74,12 +85,26 @@ class ReleaseTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Missing regular package file'):
                 validate_package(update, official=True)
 
-            # An internally consistent SQLite header cannot hide a wrong source pin.
-            sources[multi]['path'] = 'shards/2/catalog.json'
+            # An older pinned inventory still works as the previous version.
+            previous = root / 'old'
+            previous.mkdir()
+            shutil.copytree(initial / 'browse', previous / 'browse')
+            write_json(previous / 'shards.json', {k: v for k, v in before.items() if k != 'repo_id'})
+            migrated = root / 'migrated'
+            migrated.mkdir()
+            stage(workspace, migrated, previous=previous)
+            self.assertEqual(inventory(migrated)[0], before)
+            self.assertFalse((migrated / 'shards.json').exists())
+            write_json(bound / current, {**before, 'repo_id': 'other/DesignX'})
+            with self.assertRaisesRegex(ValueError, 'source'):
+                validate_package(bound, official=True)
+            write_json(bound / current, before)
+            # Reject embedded routing even if the SQLite header matches the catalog.
+            snapshot.catalog['_meta']['designx_item_sources'] = {multi: {'path': 'shards/2/catalog.json'}}
             write_json(bound / 'catalog.json', snapshot.catalog)
             (bound / 'search-index.sqlite3').unlink()
             copy_index(bound, read_snapshot(initial), snapshot.items)
-            with self.assertRaisesRegex(ValueError, 'shard source'):
+            with self.assertRaisesRegex(ValueError, 'separate repository manifest'):
                 validate_package(bound, official=True)
 
 

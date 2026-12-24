@@ -13,12 +13,14 @@ from urllib.parse import quote
 
 from clone.clone_records import (
     HUB, RECORDS, SOURCE_RECORD, archive_lock, download_records, is_official, materialize_records, validate,
+    snapshot_manifests, stage_manifests,
 )
 from dataset_platform import choose_platform
-from portable_files import install_new
+from portable_files import install_new, is_portable_path
+from shard_sources import strip_item_sources
 from fetch_catalog import parse_source
 from iteration import is_relative_path, read_object, require
-from .catalog_merge import merge_catalog
+from .catalog_merge import merge_catalog, read_snapshot
 from .log_merge import event_payload, matches_history, merge_logs, read_log, summaries
 
 SYNC_RECORD = '.designx/sync-base.json'
@@ -101,7 +103,9 @@ def restore(directory, journal):
     # Keep the backups intact while restoring so an interrupted recovery can repeat.
     names = json.loads((journal / 'manifest.json').read_text(encoding='utf-8'))
     for name in names:
-        require(name in (*RECORDS, SOURCE_RECORD, SYNC_RECORD, UPSTREAM_RECORD), 'Invalid pull recovery manifest.')
+        sidecar = is_portable_path(name) and re.fullmatch(r'[A-Za-z0-9_.-]+-[A-Za-z0-9_.-]+-shards\.json', name)
+        require(name in (*RECORDS, SOURCE_RECORD, SYNC_RECORD, UPSTREAM_RECORD) or sidecar,
+                'Invalid pull recovery manifest.')
         target = directory / name
         backup = journal / 'old' / name
         if backup.exists():
@@ -138,13 +142,14 @@ def locked_workspace(directory):
         yield
 
 
-def install(directory, output, origin, *, record_sync=True):
+def install(directory, output, origin, *, record_sync=True, manifests=()):
     names = [*RECORDS, SYNC_RECORD if record_sync else UPSTREAM_RECORD]
     if not (directory / SOURCE_RECORD).exists() and not (directory / 'catalog.json').exists():
         names.append(SOURCE_RECORD)
     (output / '.designx').mkdir()
     for name in names[3:]:
         (output / name).write_bytes(encoded(origin))
+    names.extend(stage_manifests(directory, output, manifests))
     return install_records(directory, output, names)
 
 
@@ -174,7 +179,7 @@ def install_records(directory, output, names=RECORDS):
         except BaseException:
             restore(directory, journal)
             raise
-    return [name for name in changed if name in RECORDS]
+    return [name for name in changed if name in RECORDS or name.endswith('-shards.json')]
 
 
 def historical_base(base, dest):
@@ -293,6 +298,28 @@ def author_witness(remote, origin):
     return matches
 
 
+def pull_effects(rows, diff):
+    """The merged log contains the remote history followed by the local-only batches."""
+    split = len(rows) - diff['local_only']
+    effects = {row['item_id']: row for row in rows[diff['base_count']:]}
+    restored = set()
+    if diff['local_only']:
+        remote = {row['item_id']: row['op'] for row in rows[:split]}
+        restored = {item for item, row in effects.items()
+                    if row['op'] == 'add' and remote.get(item) == 'delete'}
+    return effects, restored
+
+
+def check_pull_effects(output, effects):
+    if not effects:
+        return
+    items = read_snapshot(output).items
+    for item, row in effects.items():
+        matches = (item not in items if row['op'] == 'delete'
+                   else item in items and items[item][1] == row['path'])
+        require(matches, f"Pull conflict: latest {row['op']} for {item} disagrees with the catalog and search index.")
+
+
 def pull_records(directory, repo=None):
     directory = Path(directory).expanduser().absolute()
     directory.mkdir(parents=True, exist_ok=True)
@@ -320,9 +347,15 @@ def pull_records(directory, repo=None):
             can_rebase = base == temp / 'base' / 'historical'
             diff = merge_logs(base, directory, remote, output, author_witness=author_witness(remote, origin),
                               allow_official_rebase=can_rebase)
-            merge_catalog(base, directory, remote, output)
+            _, rows = read_log(output)
+        effects, restored = pull_effects(rows, diff)
+        if present:
+            merge_catalog(base, directory, remote, output, restored=restored)
+        manifests = list(snapshot_manifests(directory, remote, origin))
+        strip_item_sources(output)
         validate(output)
-        changed = install(directory, output, origin)
+        check_pull_effects(output, effects)
+        changed = install(directory, output, origin, manifests=manifests)
         return {'status': 'merged' if changed else 'up-to-date', 'directory': str(directory),
                 'source': origin, 'updated': changed, 'operations': diff}
 

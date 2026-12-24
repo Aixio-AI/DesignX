@@ -26,8 +26,16 @@ def merge_value(base, local, remote, path):
     # A source descriptor identifies one version of one file. Mixing its members
     # could silently select a revision from another repository.
     source = path[:2] in (('_meta', 'designx_source'), ('_meta', 'designx_catalog_source'))
-    item_source = len(path) == 3 and path[:2] == ('_meta', 'designx_item_sources')
-    if not (source or item_source) and isinstance(local, dict) and isinstance(remote, dict):
+    if source:
+        def describe(value):
+            if not isinstance(value, dict):
+                return 'absent or invalid'
+            return f"{value.get('repo_id')}@{value.get('revision')}/{value.get('path')}"
+
+        raise ValueError(f"Pull conflict at {'.'.join(path)}: local {describe(local)}, remote {describe(remote)}. "
+                         "Compare both pinned archives and choose a verified source. Sync both workspaces "
+                         "to the same source revision before retrying the pull.")
+    if isinstance(local, dict) and isinstance(remote, dict):
         if base is MISSING or isinstance(base, dict):
             previous = {} if base is MISSING else base
             merged = {}
@@ -163,10 +171,13 @@ def copy_index(output, snapshot, items):
         write_index(output, documents(), snapshot.header)
 
 
-def merge_catalog(base_dir, local_dir, remote_dir, output_dir, *, same_asset=None):
+def merge_catalog(base_dir, local_dir, remote_dir, output_dir, *, same_asset=None, restored=()):
     """Merge three validated snapshots into an empty staging directory."""
     for first, second, selected in ((local_dir, remote_dir, local_dir), (base_dir, local_dir, remote_dir),
                                     (base_dir, remote_dir, local_dir)):
+        if restored and selected == remote_dir:
+            # A delete followed by a pending re-add can leave the local bytes identical to base.
+            continue
         if all(filecmp.cmp(first / name, second / name, shallow=False) for name in (CATALOG, INDEX)):
             for name in (CATALOG, INDEX):
                 shutil.copyfile(selected / name, output_dir / name)
@@ -174,15 +185,18 @@ def merge_catalog(base_dir, local_dir, remote_dir, output_dir, *, same_asset=Non
 
     base, local, remote = (read_snapshot(d) for d in (base_dir, local_dir, remote_dir))
     items = {}
-    verified_duplicates = set()
     for item_id in dict.fromkeys((*local.items, *remote.items)):
         before = base.items.get(item_id, MISSING)
         ours = local.items.get(item_id, MISSING)
         theirs = remote.items.get(item_id, MISSING)
+        if item_id in restored:
+            require(ours is not MISSING and theirs is MISSING,
+                    f'Pull conflict: unexpected catalog entries for restored template {item_id}.')
+            items[item_id] = ours
+            continue
         if (same_asset is not None and before is MISSING and ours is not MISSING and theirs is not MISSING
                 and ours != theirs and same_asset(item_id, ours, theirs)):
             items[item_id] = ours
-            verified_duplicates.add(item_id)
             continue
         item = merge_value(before, ours, theirs, ('template', item_id))
         if item is not MISSING:
@@ -190,20 +204,15 @@ def merge_catalog(base_dir, local_dir, remote_dir, output_dir, *, same_asset=Non
 
     if local.catalog == remote.catalog or remote.catalog == base.catalog:
         catalog = local.catalog
-    elif local.catalog == base.catalog:
+    elif local.catalog == base.catalog and not restored:
         catalog = remote.catalog
     else:
-        incoming_meta = remote.catalog['_meta']
-        sources = incoming_meta.get('designx_item_sources')
-        if isinstance(sources, dict) and verified_duplicates.intersection(sources):
-            # Keep the source of the retained row and its author template files.
-            incoming_meta = dict(incoming_meta)
-            remaining = {item: source for item, source in sources.items() if item not in verified_duplicates}
-            if remaining or 'designx_item_sources' in base.catalog['_meta']:
-                incoming_meta['designx_item_sources'] = remaining
-            else:
-                del incoming_meta['designx_item_sources']
-        meta = merge_value(base.catalog['_meta'], local.catalog['_meta'], incoming_meta, ('_meta',))
+        # Old pins describe a deployment, not a template edit. Never merge them
+        # into a new catalog or report them as conflicting user metadata.
+        def metadata(snapshot):
+            return {k: v for k, v in snapshot.catalog['_meta'].items() if k != 'designx_item_sources'}
+
+        meta = merge_value(metadata(base), metadata(local), metadata(remote), ('_meta',))
         catalog = build_catalog(meta, base, local, remote, items)
     header = merge_value(base.header, local.header, remote.header, ('search-index', 'header'))
     write_merged(output_dir, catalog, items, header, local, remote)

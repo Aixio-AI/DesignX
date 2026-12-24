@@ -11,7 +11,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -84,8 +84,20 @@ class PreviewPackageTest(unittest.TestCase):
         from push.stage_workspace import stage_workspace
 
         class Dataset(LocalDatasets):
+            private_repos = set()
+
+            def create_repo(self, repo_id, **kwargs):
+                if kwargs.get('private'):
+                    self.private_repos.add(repo_id)
+                super().create_repo(repo_id, **kwargs)
+
             def dataset_info(self, repo_id, revision=None, **kwargs):
-                return super().dataset_info(repo_id, 'master' if revision == 'main' else revision, **kwargs)
+                if repo_id not in self.history and platform == 'hf':
+                    from huggingface_hub.errors import RepositoryNotFoundError
+                    raise RepositoryNotFoundError('offline missing repository', response=Mock(status_code=404, headers={}))
+                result = super().dataset_info(repo_id, 'master' if revision == 'main' else revision, **kwargs)
+                result.private = repo_id in self.private_repos
+                return result
 
             def create_commit(self, repo_id, *, revision, **kwargs):
                 return super().create_commit(repo_id, revision='master' if revision == 'main' else revision, **kwargs)
@@ -123,6 +135,7 @@ class PreviewPackageTest(unittest.TestCase):
                 if platform == 'hf':
                     self.exercise_hf_update(root, hub, sharded=True)
                     self.exercise_hf_update(root, hub, sharded=False)
+                    self.exercise_private(root, hub)
                 uploaded = push_package(library)
                 expected = [f'previews/{multi}/001.webp', f'previews/{multi}/002.webp', f'previews/{single}/001.webp']
                 prefix = 'shards/1/' if platform == 'hf' else ''
@@ -133,8 +146,14 @@ class PreviewPackageTest(unittest.TestCase):
                 self.assertEqual((rows[multi]['preview'], rows[multi]['pages']), (published[0], 2))
                 self.assertEqual(rows[multi]['orientation'], 'mixed')
                 if platform == 'hf':
-                    self.assertEqual(json.loads((package / 'shards.json').read_bytes())['sequence_by_id'],
-                                     {multi: 1, single: 2})
+                    name = 'tester-DesignX-dev-shards.json'
+                    remote = json.loads((package / name).read_bytes())
+                    self.assertEqual(remote['repo_id'], 'tester/DesignX-dev')
+                    self.assertEqual(remote['sequence_by_id'], {multi: 1, single: 2})
+                    self.assertNotIn('revision', remote)
+                    self.assertEqual(json.loads((library / name).read_bytes()), {**remote, 'revision': uploaded['revision']})
+                    self.assertFalse((package / 'shards.json').exists())
+                    self.assertFalse((package / 'AIXIO-DesignX-shards.json').exists())
                     self.assertCountEqual(validate_package(package), uploaded['uploaded'])
                     relative = {row['id']: row for row in browse_rows(package / prefix)}
                     self.assertEqual(relative[multi]['preview'], expected[0])
@@ -168,6 +187,42 @@ class PreviewPackageTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'preview path'):
                 validate_package(partial, existing_rows=[rows[single]])
 
+    def exercise_private(self, root, hub):
+        from push.push_package import DEFAULT_SOURCE, push_package
+        from push.stage_workspace import write_json
+
+        repo = 'tester/private-designs'
+        library = root / 'private'
+        multi, single = make_library(library, DEFAULT_SOURCE)
+        source = library / 'AIXIO-DesignX-shards.json'
+        write_json(source, {'repo_id': DEFAULT_SOURCE, 'capacity': 4000, 'templates': 1,
+                            'sequence_by_id': {multi: 4001}, 'revision': 'b' * 40})
+        original = source.read_bytes()
+        # Simulate a workspace with a legacy embedded source map.
+        catalog = json.loads((library / 'catalog.json').read_bytes())
+        catalog['_meta']['designx_item_sources'] = {multi: {'path': 'shards/2/catalog.json'}}
+        write_json(library / 'catalog.json', catalog)
+        with closing(sqlite3.connect(library / 'search-index.sqlite3')) as db, db:
+            db.execute("UPDATE header SET value = ? WHERE key = 'catalog_sha256'",
+                       (hashlib.sha256((library / 'catalog.json').read_bytes()).hexdigest(),))
+
+        with self.assertRaisesRegex(ValueError, 'private Dataset'):
+            push_package(library, repo='tester/DesignX-dev', private=True)
+        result = push_package(library, repo=repo, private=True)
+        self.assertIn(repo, hub.private_repos)
+        package = root / result['revision']
+        name = 'tester-private-designs-shards.json'
+        data = json.loads((package / name).read_bytes())
+        self.assertEqual(data['repo_id'], repo)
+        self.assertEqual(data['sequence_by_id'], {multi: 1, single: 2})
+        self.assertEqual(json.loads((library / name).read_bytes()), {**data, 'revision': result['revision']})
+        self.assertEqual(source.read_bytes(), original)
+        self.assertFalse((package / source.name).exists())
+        for directory in (package, library):
+            self.assertNotIn(b'designx_item_sources', (directory / 'catalog.json').read_bytes())
+        self.assertEqual(push_package(library, repo=repo, private=True)['status'], 'up-to-date')
+        self.assertEqual(push_package(library, repo=repo)['status'], 'up-to-date')
+
     def exercise_hf_update(self, root, hub, *, sharded):
         from push.package_files import browse_rows, validate_package
         from push.push_package import DEFAULT_SOURCE, push_package
@@ -182,14 +237,27 @@ class PreviewPackageTest(unittest.TestCase):
         ledger = json.loads(log.read_bytes())
         pending = ledger['operations'].pop()
         write_json(log, ledger)
-        stage_workspace(library, seed, [], sharded=sharded)
+        stage_workspace(library, seed, [], sharded=sharded, repo_id=repo)
+        name = 'tester-' + layout + '-shards.json'
         if sharded:
             # Simulate a retired final slot without creating thousands of templates.
-            data = json.loads((seed / 'shards.json').read_bytes())
+            data = json.loads((seed / name).read_bytes())
+            (seed / name).unlink()
+            data.pop('repo_id')
             data['sequence_by_id'][multi] = 3999
             data['shards'][0]['last_sequence'] = 4000
             write_json(seed / 'shards.json', data)
-        push_package(seed, repo=repo)
+        first = push_package(seed, repo=repo)
+        if sharded:
+            # Migrate an older remote as well as an older offline package.
+            parent = root / first['revision']
+            self.assertTrue((parent / name).is_file())
+            self.assertFalse((parent / 'shards.json').exists())
+            (parent / name).unlink()
+            write_json(parent / 'shards.json', data)
+            migrated = root / push_package(library, repo=repo)['revision']
+            self.assertEqual(json.loads((migrated / name).read_bytes()), {'repo_id': repo, **data})
+            self.assertFalse((migrated / 'shards.json').exists())
         self.assertEqual(push_package(library, repo=repo)['status'], 'up-to-date')
         ledger = json.loads(log.read_bytes())
         ledger['operations'].append({**pending, 'round': 2})
@@ -202,19 +270,23 @@ class PreviewPackageTest(unittest.TestCase):
         self.assertEqual(push_package(library, repo=repo)['revision'], result['revision'])
         if not sharded:
             self.assertFalse((package / 'shards.json').exists())
+            self.assertFalse((package / name).exists())
             return
 
-        data = json.loads((package / 'shards.json').read_bytes())
+        data = json.loads((package / name).read_bytes())
         self.assertEqual(data['sequence_by_id'], {multi: 3999, single: 4001})
         self.assertEqual([row['id'] for row in browse_rows(package / folder)], [single])
         invalid = root / 'invalid'
         shutil.copytree(package, invalid)
+        write_json(invalid / name, {**data, 'repo_id': 'foreign/dataset'})
+        with self.assertRaisesRegex(ValueError, 'source'):
+            push_package(invalid, repo=repo)
         data['sequence_by_id'][multi] = 1
-        write_json(invalid / 'shards.json', data)
+        write_json(invalid / name, data)
         validate_package(invalid)  # Only the pinned previous manifest can detect the renumbering.
         with self.assertRaisesRegex(ValueError, 'sequence'):
             push_package(invalid, repo=repo)
-        shutil.copyfile(package / 'shards.json', invalid / 'shards.json')
+        shutil.copyfile(package / name, invalid / name)
         shutil.copytree(package / 'shards/1/browse', invalid / 'shards/2/browse', dirs_exist_ok=True)
         with self.assertRaisesRegex(ValueError, 'shards/2/browse'):
             push_package(invalid, repo=repo)
@@ -231,14 +303,14 @@ class PreviewPackageTest(unittest.TestCase):
         write_json(log, ledger)
         changed = push_package(library, repo=repo)
         self.assertIn(f'shards/1/bundles/{multi}.zip', changed['uploaded'])
-        self.assertEqual(json.loads((root / changed['revision'] / 'shards.json').read_bytes())['sequence_by_id'],
+        self.assertEqual(json.loads((root / changed['revision'] / name).read_bytes())['sequence_by_id'],
                          {multi: 3999, single: 4001})
 
         sys.path.insert(0, str(ROOT / 'classify-design-figure/remove-template/scripts'))
         from remove_template import remove
         remove(library, single, dry_run=False)
         after = root / push_package(library, repo=repo)['revision']
-        retired = json.loads((after / 'shards.json').read_bytes())
+        retired = json.loads((after / name).read_bytes())
         self.assertEqual(retired['sequence_by_id'], {multi: 3999})
         self.assertEqual(retired['last_sequence'], 4001)
         self.assertEqual([row['id'] for row in browse_rows(after)], [multi])

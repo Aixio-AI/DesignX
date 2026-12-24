@@ -1,6 +1,6 @@
 ---
 name: ms-commands
-description: ModelScope. Run DesignX template library commands in the agent conversation. Use for dx init, fork, sync-local, sync-upstream, clone, fetch, pull, push, submit, review, merge, revert, release, and search.
+description: ModelScope. Run DesignX template library commands in the agent conversation. Use for dx init, add, fork, sync-local, sync-upstream, clone, fetch, pull, push, submit, review, merge, revert, release, and search.
 ---
 
 # DesignX Template Library Commands
@@ -23,7 +23,7 @@ For `dx clone`, use the [clone Skill](clone/SKILL.md) to reuse valid local recor
 
 Read the requested command in the [command reference](references/dx-commands.md). It covers [setup and sync](references/dx-commands.md#initialize-and-sync), [publishing an author library](references/dx-commands.md#publish-an-author-library), [official contributions and releases](references/dx-commands.md#contribute-and-maintain-the-official-library), and [template search](references/dx-commands.md#find-templates).
 
-For local changes, follow the [archive workflow](../../classify-design-figure/SKILL.md#archive-and-maintain) to save a new template. When the user asks to remove a template by its full ID, use the [template removal Skill](../../classify-design-figure/remove-template/SKILL.md). Both workflows leave the remote Dataset unchanged.
+For local additions, follow the [archive workflow](../../classify-design-figure/SKILL.md#archive-and-maintain) and run `python dx add` from the checkout root. This shared command reads the selected workspace without a `--platform` flag. When the user asks to remove a template by its full ID, use the [template removal Skill](../../classify-design-figure/remove-template/SKILL.md). Both workflows leave the remote Dataset unchanged.
 
 Authors can publish their work or submit it for review.
 

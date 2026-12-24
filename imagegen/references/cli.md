@@ -167,6 +167,7 @@ Notes:
 - `generate-batch` requires `--out-dir`.
 - Use `--concurrency` to control parallelism (default `5`).
 - Per-job overrides are supported in JSONL (for example `size`, `quality`, `background`, `output_format`, `output_compression`, `moderation`, `n`, `model`, `out`, and prompt-augmentation fields).
+- Each row overrides the shared defaults before validation. A bad row reports its input line and stops the batch before any API request. Dry runs and live calls omit `output_compression` on PNG rows and keep it for JPEG and WebP.
 - `--n` generates multiple variants for a single prompt; `generate-batch` is for many different prompts.
 - In batch mode, per-job `out` is treated as a filename under `--out-dir`.
 - For many requested deliverable assets, provide one prompt/job per distinct asset and use semantic filenames when possible.

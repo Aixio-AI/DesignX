@@ -1,4 +1,13 @@
-# DesignX
+<p align="center">
+  <img src="./DesignX-Logo.svg" alt="DesignX logo" width="128" height="128">
+</p>
+
+<h1 align="center">DesignX</h1>
+
+<p align="center">
+  <strong>Find high-quality layouts across <a href="https://huggingface.co/datasets/AIXIO/DesignX">36,306 design templates</a></strong><br>
+  163 design types · 46,104 reference images · 1,560 multi-page templates
+</p>
 
 DesignX turns design references into reusable templates and finds matches for a new brief. Choose a template, request a fresh batch of unseen templates or create an original from the brief. You can use the same workflows from an Agent Skills client, a local CLI, a JSON tool adapter or an MCP client. DesignX also tracks confirmed choices and helps you maintain your own template library.
 
@@ -7,6 +16,8 @@ DesignX turns design references into reusable templates and finds matches for a 
 **Models and frameworks** — Connect GPT, DeepSeek, Claude, Gemini, Kimi or a local model through the tools your client supports. Use `python dx doctor` to inspect the local runtime. The text model and image provider can be different. Plain chat can work with supplied references and return a prompt. Local actions require a runner, and rendering requires an image-capable tool. [Client registration, JSON and MCP examples](skills/designx/references/clients.md)
 
 **Conversation language** — Ask in any language. DesignX follows your [conversation language](skills/designx/SKILL.md#conversation-language) from the first setup question through the final report, unless you request a different reply language. Examples here work by meaning. You can ask in Japanese for a poster with English text and keep the conversation in Japanese.
+
+**Multilingual template search** — Your agent turns the subject into English catalog terms and also searches the original wording. For example, “レモンソーダ” and “صودا الليمون” can both lead to `lemon soda` and `lemon sparkling water`. The artwork keeps the language and exact text you requested. This uses the agent you already have and needs no extra translation service. [How it works](classify-design-figure/SKILL.md#multilingual-template-search)
 
 **For agents handling a request to use DesignX** — Even without a personal Skill, [look for the local library](skills/designx/SKILL.md#locate-the-checkout) before any download. Check the user's chosen folder, the `checkout` path in `~/.designx/config.json`, `~/DesignX` and earlier installation locations. Use an existing library directly. Only if none is available, follow [first installation](skills/designx/SKILL.md#first-installation), get approval for the proposed folder, and include the one-time explanation on success.
 
@@ -118,7 +129,7 @@ The DesignX checkout that supplies `classify-design-figure/SKILL.md` owns the te
 
 - **Library records** live directly at the checkout root as `catalog.json`, `search-index.sqlite3`, and `operations.json`. `dx clone` initializes missing records and reuses a valid existing library.
 - **Archived and retrieved templates** for this catalog live in `items/`. Staged ZIPs go in `.designx-cache/<full-commit>/bundles/` for Hugging Face or `.designx-cache/modelscope/<full-commit>/bundles/` for ModelScope.
-- **Confirmed template choices** go into `.designx-state/preferences.sqlite3` for this checkout. Keep preference state private and out of Git commits and dataset releases.
+- **Confirmed template choices** and summaries stay in `.designx-state/preferences.sqlite3`. On confirmation, the agent records the selected template, its design context and the visual features and order of the options shown together. A verified local search index can supply template tags before download. [Personalized ranking](classify-design-figure/references/personalized-ranking.md) compares similar design requests, gives recent evidence more weight with a configurable 90-day half-life and keeps the first six recommendations independent of history. Keep this private state out of Git and releases.
 
 These paths are fixed for the checkout, including when a task specifies a separate working or storage directory. To establish a different data root, use the Skill from that DesignX checkout. Project and output folders can hold deliverables or temporary transfer files. An explicit catalog path can supply search input. If the checkout cannot reach the selected Dataset platform, transfer the downloads from a connected environment and verify them in the checkout before use. If the required path is inaccessible, report the affected step and path. [Storage and retrieval rules](classify-design-figure/SKILL.md#paths)
 
@@ -126,7 +137,8 @@ These paths are fixed for the checkout, including when a task specifies a separa
 
 ### Find or archive a template
 
-- **`classify-design-figure`**. Use when you want template recommendations for a brief or want to classify and archive a reference image or multipage set. Each round shows up to 10 templates followed by “以上模板都不好，重新推荐” (show unseen templates) and “以上模板都不好，原创生成” (create an original). To archive a template, give the agent the path to the image or folder. This Skill classifies the reference, archives it, and updates the local library. [Skill instructions](classify-design-figure/SKILL.md)
+- **Add a template.** Share an image or folder and say “Save this poster as a template.” The agent prepares the classification and design instructions, then runs [`dx add`](#add-templates-locally) locally. A multipage design stays together. The agent can add several independent designs in one batch.
+- **Find a template.** Describe your brief in your own language. [`classify-design-figure`](classify-design-figure/SKILL.md) recommends up to 10 templates per round, followed by “以上模板都不好，重新推荐” (show unseen templates) and “以上模板都不好，原创生成” (create an original).
 
 ### Remove a local template
 
@@ -135,7 +147,7 @@ These paths are fixed for the checkout, including when a task specifies a separa
 
 ### Generate an image and remember your choice
 
-- **`imagegen`**. Render a design with a chosen template, [create directly from the brief](skills/designx/SKILL.md#generate-directly-from-the-brief) or edit an existing image. Ask to skip references up front to bypass the catalog. [Template selection workflow](skills/designx/SKILL.md#retrieve-a-template-before-generating) · [Image generation instructions](imagegen/SKILL.md)
+- **`imagegen`**. Render a design with a chosen template, [create an explicitly requested original after catalog search](skills/designx/SKILL.md#generate-directly-from-the-brief), or edit an existing image. [Template selection workflow](skills/designx/SKILL.md#retrieve-a-template-before-generating) · [Image generation instructions](imagegen/SKILL.md)
 - **`summarize-design-preferences`**. Runs when you confirm a template choice, request a preference summary, or `classify-design-figure` needs preference evidence for a recommendation. It records confirmed selections and summarizes recurring visual traits for the relevant scenario. [Skill instructions](summarize-design-preferences/SKILL.md)
 
 ### Connect Aixio when a model is missing
@@ -170,6 +182,10 @@ The links below describe Hugging Face. For ModelScope use the [corresponding com
 
 Make a **Riverside Coffee Festival** poster using a reference from your own files. Use a separate DesignX checkout if you want an isolated example library. Choose a portrait poster with room for a headline and event details. Attach it or give your agent its file path, then send these prompts in order.
 
+To try the existing library first, run `python dx search "coffee festival" --aspect-ratio portrait --limit 3`. This example needs no reference file. Use the following steps to archive your own design.
+
+When using the CLI directly, supply your own search terms. For example, `python dx search "coffee festival" --variant "festival del café" --variant "coffee fair" --type Poster --aspect-ratio portrait --limit 3 --no-previews` ranks matches without downloading previews. You can pass up to five variants. Matching multiple translations never gives the same template extra points. [JSON and MCP examples](skills/designx/references/clients.md#multilingual-search)
+
 **1. Archive the reference.**
 
 > Follow `classify-design-figure/SKILL.md` to archive my reference poster in this DesignX checkout. Reuse the root library records and run `./dx clone` if initialization is needed. Follow `rewrite-reverse-image-prompt/SKILL.md` to write the template instructions in English. Return the template ID and path.
@@ -178,7 +194,9 @@ You should get a catalog entry and a folder under the checkout's `items/poster/`
 
 **2. Find a template for the new brief.**
 
-> Follow `classify-design-figure/SKILL.md` and search this checkout's `catalog.json` for a 4:5 portrait poster for a local coffee festival. The headline is “Riverside Coffee Festival.” Include “18 September, 10 AM–4 PM,” “Riverside Market Hall,” and “Reserve your free ticket.” Show the available candidates, preview them, and explain which layout best fits the copy. Wait for my selection.
+> Search this checkout for “coffee festival” posters with a 4:5 aspect ratio. Keep the following copy for the final design. Use “Riverside Coffee Festival”, “18 September, 10 AM–4 PM”, “Riverside Market Hall” and “Reserve your free ticket.” Show the available candidates with previews and explain which layout best fits the copy. Wait for my selection.
+
+Run `python dx search "coffee festival" --type Poster --aspect-ratio 4:5`. DesignX shows 4:5 matches first. If there are too few, it can suggest nearby portrait layouts. Check `relaxed_filters` and the template’s original `aspect_ratios` before adapting it to a 4:5 poster. Add `--strict` to require exact filters. Quote paths containing spaces, for example `--directory "D:\Riverside 试用"`.
 
 With four recommended templates, options 1–4 select a template, option 5 searches again, and option 6 creates an original poster. Every new search for this brief excludes all previously displayed templates. Only template selections update your preferences.
 
@@ -192,7 +210,20 @@ To bring this template into a separate author library, give your agent the archi
 
 ## Template library commands
 
-The two public Datasets publish the catalog, indexes and template assets. Maintainers keep review decisions and the verified official update history in the private `<reviewer-account>/DesignX-Review` Dataset by default. Local workspaces and personal Datasets keep their own author `operations.json`. [Maintainer review store](DX-hf-command/commands/merge/SKILL.md#private-review-dataset)
+### Add templates locally
+
+For prepared files, run these commands from the checkout root. Use the first command for one template or the second for a [batch manifest](classify-design-figure/SKILL.md#add-multiple-templates).
+
+```sh
+python dx add --asset poster.png --record candidate.json --english-skill SKILL.en.md
+python dx add --batch jobs.json
+```
+
+Both commands save the templates and update the catalog, search index and author log together. Use `--directory PATH` to select a different local library. Identical reference images in the same order reuse the existing template. The older `archive_template.py --library PATH` entry point also records additions automatically. Remove any separate log append from existing scripts. Publishing remains a separate step. [Candidate format](classify-design-figure/references/archive-schema.md)
+
+### Sync and publish
+
+The two public Datasets publish the catalog, indexes and template assets. Maintainers keep review decisions and verified official updates in a private `DesignX-Review` Dataset under the official Dataset's namespace. The defaults are `AIXIO/DesignX-Review` on Hugging Face and `xiabin/DesignX-Review` on ModelScope. Local workspaces and personal Datasets keep their own author `operations.json`. [Hugging Face review store](DX-hf-command/commands/merge/SKILL.md#private-review-dataset) · [ModelScope review store](DX-ms-command/commands/merge/SKILL.md#private-review-dataset)
 
 If your workspace already contains valid `catalog.json`, `search-index.sqlite3`, and `operations.json`, sign in on the [selected platform](#choose-a-template-platform) and run `./dx push` to publish it directly. The command creates the personal Dataset when needed. To start from the official snapshot, run `./dx clone` for a local library or `./dx fork` for a personal Dataset. Each initializes a new author log from that snapshot. Use `./dx fork --name my-dataset` to choose a different Dataset name.
 
@@ -201,16 +232,19 @@ Run `./dx sync-local` to merge official catalog and index updates into the local
 - **Setup and sync** cover `dx init`, `dx fork`, `dx sync-local`, `dx sync-upstream`, `dx clone`, `dx fetch`, and `dx pull`. A default clone reuses existing root records and initializes missing records from one pinned source.
 - **Publish your library** with `dx push`. [Publishing instructions](DX-hf-command/commands/references/dx-commands.md#publish-an-author-library)
 - **Official contributions and releases** cover `dx submit`, `dx merge`, `dx revert`, and `dx release`. The `dx review` alias starts the `dx merge` workflow. [Review and merge](DX-hf-command/commands/merge/SKILL.md)
-- **Template lookup** uses `dx search "coffee poster" --limit 3` to rank the complete selected catalog and cache a preview of every page of each result. Add `--no-previews` for ranking alone. Repeat `--exclude ID` for each template already shown to [request another batch](classify-design-figure/SKILL.md#recommend-again). [Template retrieval](classify-design-figure/SKILL.md#retrieve)
-- **Selected template**. Run `python dx retrieve TEMPLATE_ID` or pass the result's `skill_path`. Use `--directory PATH` for another workspace and `--local-only` for offline use. Read the returned `directory` for the verified template. Existing local edits are preserved.
+- **Template lookup** uses `dx search "coffee" --type Poster --limit 3` to rank the selected catalog and cache a preview of every page of each result. Add `--no-previews` for ranking alone. Check `warnings` before interpreting an empty result. An outdated index can limit metadata search to local files. Repeat `--exclude ID` for each template already shown to [request another batch](classify-design-figure/SKILL.md#recommend-again). [Template retrieval](classify-design-figure/SKILL.md#retrieve)
+- **Personalized recommendations** use `python dx recommend --input reviewed.json` after the agent checks the previews. Pass [the brief and reviewed candidates](classify-design-figure/references/personalized-ranking.md#example-input). Use `--request-only` to skip history or `--half-life-days 30` for a shorter memory in this round. The default half-life is 90 days.
+- **Confirmed preferences** use `python dx preferences record` with only the displayed round’s `selection` object and the user's confirmed template. Run `python dx preferences read` for lifetime counts. [Preference examples](skills/designx/references/clients.md#local-preference-ranking)
+- **Automatic broadening** keeps up to 40 initial matches. When fewer than 10 relevant, unseen templates qualify, search tries to fill the gap up to 10 or your lower `--limit`. Supply up to three related topics in order, as in `dx search "lemon soda" --broader "sparkling beverage" --broader beverage`. These fallbacks run only as needed and cannot be combined with `--strict`. [Search options for clients](skills/designx/references/clients.md#multilingual-search)
+- **Full template retrieval**. Run `python dx retrieve TEMPLATE_ID` or pass the result's `skill_path`. Use `--directory PATH` for another workspace and `--local-only` for offline use. Read the returned `directory` for the verified template. Existing local edits are preserved.
 
 ## Connect a template library
 
-Each template ID occurs once in the selected `catalog.json` and once in its matching `search-index.sqlite3`. Both use the last component of `items/<type>/<template-id>` as the ID. Copies of the same ID may live in different locations across repositories. If an older catalog lists several paths for an ID, search keeps its highest-scoring match before applying the result limit.
+Each template ID occurs once in the selected `catalog.json` and once in its matching `search-index.sqlite3`. Both use the last component of `items/<type>/<template-id>` as the ID. Copies of the same ID may live in different locations across repositories. If an older catalog lists several paths for an ID, search keeps its highest-ranked match before applying the result limit.
 
 Search results include a page count in `pages` when known and ordered local image paths in `previews` when available. After ranking, previews and selected templates use local files and caches first, then the configured personal Dev Dataset if present, then the official Dataset. Each lookup uses the same template ID in that repository's own browse index. A missing entry, failed download or invalid package lets the next source supply the complete set.
 
-The [Hugging Face layout](DX-hf-command/designx-dataset-release/references/file-formats.md#published-bundle-layout) keeps up to 4,000 template positions per numbered shard. Dev and official shard numbers are independent. The root browse row points to the ZIP and first WebP, including the shard prefix when present. Older multi-image releases may need a one-time ZIP download to generate all pages. If retrieval fails, the match stays in the ranking with a `preview_error`.
+The [Hugging Face layout](DX-hf-command/designx-dataset-release/references/file-formats.md#published-bundle-layout) keeps up to 4,000 template positions per numbered shard. Dev and official shard numbers are independent. Local searches use `catalog.json` and `search-index.sqlite3`. Retrieval looks up each ID in a separate [repository manifest](DX-hf-command/designx-dataset-release/references/file-formats.md#repository-shard-manifest) such as `AIXIO-DesignX-shards.json` or `alice-DesignX-dev-shards.json`. Each file identifies its Dataset with `repo_id`. The root browse row points to the ZIP and first WebP, including the shard prefix when present. Older multi-image releases may need a one-time ZIP download to generate all pages. If retrieval fails, the match stays in the ranking with a `preview_error`.
 
 Use `dx clone` to initialize missing library records and `dx sync-local` to request updated official data. [Retrieval instructions](classify-design-figure/SKILL.md#retrieve) · [DesignX Dataset](https://huggingface.co/datasets/AIXIO/DesignX)
 

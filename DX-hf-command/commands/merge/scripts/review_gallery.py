@@ -133,7 +133,7 @@ def render_template(template, root):
     pages = []
     for number, filename in enumerate(template["images"], 1):
         source = image_uri(root, filename)
-        pages.append(f'''<button type="button" class="page" aria-label="查看 {title} 第 {number} 张原图">
+        pages.append(f'''<button type="button" class="page" aria-label="第 {number} 张 · 查看原图 · {title}">
   <img src="{source}" alt="{title} 第 {number} 张参考图" loading="lazy"><span>第 {number} 张 · 查看原图</span>
 </button>''')
     issue_note = f'<p class="issue">本轮不可选 · {html.escape(issue)}</p>' if issue else ""
@@ -166,6 +166,8 @@ def render_gallery(manifest, root, *, autosave=False):
     save_status = (
         '<p id="save-status" role="status">正在读取已保存的审核决定…</p>'
         '<button type="button" id="retry-save" hidden>重试保存</button>'
+        '<button type="button" id="reload-selection" hidden>重新载入已保存的决定</button>'
+        '<details id="conflict" hidden><summary>冲突时的差异（仅供核对，不随审核结果导出）</summary><ul></ul></details>'
         if autosave else ""
     )
     layout = Template((ASSETS / "review.html").read_text(encoding="utf-8"))

@@ -6,7 +6,7 @@ The author package uses the public DesignX asset and index layout and includes i
 catalog.json
 search-index.sqlite3
 operations.json
-shards.json
+<owner>-<dataset>-shards.json
 shards/<N>/bundles/<template_id>.zip
 shards/<N>/previews/<template_id>/001.webp
 shards/<N>/previews/<template_id>/002.webp  # if the template has a second image
@@ -20,7 +20,7 @@ browse/templates.json.gz
 browse/templates.parquet
 ```
 
-**Stable positions.** Use the [sequential shard manifest](../../../designx-dataset-release/references/file-formats.md#shardsjson) from the pinned personal destination. New personal inventories start at 1. Allocate in author operation order, up to 4,000 positions per shard. Keep existing positions through updates and leave deleted positions empty. Each shard catalog, SQLite file and browse table covers its hosted subset. Keep the author's history and the complete inherited catalog at the root. Existing flat personal inventories retain their layout.
+**Stable positions.** Use the [sequential shard manifest](../../../designx-dataset-release/references/file-formats.md#repository-shard-manifest) from the pinned personal destination. New personal inventories start at 1. Allocate in author operation order, up to 4,000 positions per shard. Keep existing positions through updates and leave deleted positions empty. Each shard catalog, SQLite file and browse table covers its hosted subset. Keep the author's history and the complete inherited catalog at the root. Existing flat personal inventories retain their layout.
 
 **Template bundle and previews.** Create one ZIP for each added template. Use this ZIP layout for the original archived image files and the complete English template instructions.
 
@@ -86,7 +86,7 @@ configs:
 }
 ```
 
-The reviewer uses the matching root browse row's `download` and opens the operation's `path` inside the ZIP. Keep inherited templates in the author catalog with their original pinned source repository, revision, and catalog path in `_meta.designx_source` (`repo_id`, `revision`, `path`). Preserve any per-template source overrides. Reuse inherited assets at their source. The author browse indexes enumerate the files actually hosted by the author.
+The reviewer uses the matching root browse row's `download` and opens the operation's `path` inside the ZIP. Keep inherited templates in the author catalog with their original pinned source repository, revision, and catalog path in `_meta.designx_source` (`repo_id`, `revision`, `path`). Keep locations in separate repository manifests. Exclude inherited repositories’ manifests from the author upload. Reuse inherited assets at their source. The author browse indexes enumerate the files actually hosted by the author.
 
 Before uploading, verify that the SQLite header hash matches the catalog and the index paths match the catalog leaves. Read back the three browse indexes and compare their rows. For each new template, verify that the operation, browse row, metadata ID, ZIP members, and previews all agree. Check every numbered WebP from 1 through `pages` against the corresponding reference image. Check ZIP integrity and compare the archive size and SHA-256 with the browse row.
 

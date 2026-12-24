@@ -11,12 +11,16 @@ button, label, select, textarea { font: inherit; }
 .origin, .facets, code { overflow-wrap: anywhere; }
 .origin { font-size: .875rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 18px 0 24px; }
-#approve-all, #export, #retry-save, dialog button { border: 0; border-radius: 8px; padding: 8px 14px; background: #164936; color: white; cursor: pointer; }
+.actions button, #retry-save, #reload-selection, dialog button { border: 0; border-radius: 8px; padding: 8px 14px; background: #164936; color: white; cursor: pointer; }
 #approve-all { box-shadow: inset 0 0 0 1px #b7c8bc; background: white; color: #164936; }
-#approve-all:disabled { opacity: .55; cursor: default; }
+button:disabled { opacity: .55; cursor: default; }
+#conflict { margin: 12px 0; padding: 10px 14px; background: #f9eee1; border-radius: 8px; overflow-wrap: anywhere; }
+#conflict summary { cursor: pointer; }
+#conflict ul { padding-left: 20px; white-space: pre-line; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 365px), 1fr)); gap: 16px; align-items: start; }
 article { min-width: 0; padding: 16px; background: white; border: 1px solid #dce5de; border-radius: 13px; }
 .card-header { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+.card-header > div { min-width: 0; overflow-wrap: anywhere; }
 .decision { display: grid; gap: 4px; flex: none; font-size: .875rem; }
 .decision select, .reason textarea { border: 1px solid #b7c8bc; border-radius: 6px; padding: 5px 7px; color: inherit; background: white; }
 .reason:not([hidden]) { display: grid; gap: 4px; margin-top: 12px; font-size: .875rem; }

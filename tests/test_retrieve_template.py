@@ -75,6 +75,7 @@ class RetrieveTest(unittest.TestCase):
 
         with TemporaryDirectory() as tmp, patch.object(search_previews, 'download') as download:
             from retrieve_template import retrieve
+            from shard_sources import save_local_manifest
 
             self.root = Path(tmp).resolve()
             refs = ['cover.png', 'back.png']
@@ -134,6 +135,38 @@ class RetrieveTest(unittest.TestCase):
             retrieve(library, self.item)
             self.assertEqual((library / self.skill / 'SKILL.en.md').read_bytes(), b'official')
             download.assert_not_called()
+
+            # The same item is in different shards on the two repositories. A
+            # clean catalog without item sources must support both retrievals.
+            library = self.library('named-inventories')
+            catalog = library / 'catalog.json'
+            data = json.loads(catalog.read_bytes())
+            del data['_meta']['designx_item_sources']
+            catalog.write_bytes(json.dumps(data).encode())
+            private = (*DEV[:3], PurePosixPath('shards/11'))
+            for source, sequence in ((private, 40001), (OFFICIAL, 8001)):
+                save_local_manifest(library, {
+                    'repo_id': source[1], 'revision': source[2], 'capacity': 4000,
+                    'templates': 1, 'sequence_by_id': {self.item: sequence},
+                })
+            # Each shard has its own browse index with relative asset paths.
+            row, = json.loads(self.files[DEV, BROWSE].read_bytes())
+            for key in ('preview', 'download'):
+                row[key] = row[key].removeprefix('shards/11/')
+            self.files[private, BROWSE] = self.root / 'dev-shard.json'
+            self.files[private, BROWSE].write_bytes(json.dumps([row]).encode())
+            self.files[private, row['download']] = self.files[DEV, 'shards/11/' + row['download']]
+            self.assertEqual(retrieve(library, self.item)['source'], DEV[1])
+            self.assertEqual(download.call_args_list, [call(private, BROWSE), call(private, row['download'])])
+            download.reset_mock()
+            del self.files[private, BROWSE]
+            fallback = self.root / 'named-fallback'
+            fallback.mkdir()
+            for record in (catalog, *library.glob('*-shards.json')):
+                (fallback / record.name).write_bytes(record.read_bytes())
+            self.assertEqual(retrieve(fallback, self.item)['source'], OFFICIAL[1])
+            self.assertEqual(download.call_args_list, [call(private, BROWSE), *official])
+            download.reset_mock()
 
             (self.root / 'dev.zip').write_bytes(b'truncated ZIP')
             for has_dev in (True, False):

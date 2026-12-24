@@ -17,9 +17,9 @@ from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 if __package__:
-    from .image_output import save_image, utf8_console
+    from .image_output import decode_image, require_image_decoder, save_image, utf8_console
 else:
-    from image_output import save_image, utf8_console
+    from image_output import decode_image, require_image_decoder, save_image, utf8_console
 
 
 ENDPOINT = "https://api-inference.modelscope.cn/v1"
@@ -96,29 +96,17 @@ def _generate(model: str, prompt: str, key: str) -> bytes:
         raise ModelScopeError(f"{exc} Task ID: {task_id}.") from None
 
 
-def _image_format(data: bytes) -> str | None:
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "PNG"
-    if data.startswith(b"\xff\xd8\xff"):
-        return "JPEG"
-    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
-        return "WEBP"
-    return None
-
-
 def _convert_image(data: bytes, output_format: str) -> bytes:
-    source_format = _image_format(data)
-    if source_format == output_format:
-        return data
-    if source_format is None:
-        raise ModelScopeError("ModelScope did not return a PNG, JPEG, or WebP image.")
     try:
-        from PIL import Image
-    except ImportError:
-        raise ModelScopeError(
-            f"The API returned {source_format}. Choose a matching file extension or install Pillow."
-        ) from None
-    with Image.open(BytesIO(data)) as image:
+        decoded = decode_image(data)
+    except ValueError as exc:
+        raise ModelScopeError(str(exc)) from exc
+    with decoded:
+        if decoded.format == output_format:
+            return data
+        from PIL import ImageOps
+
+        image = ImageOps.exif_transpose(decoded)
         output = BytesIO()
         if output_format == "JPEG":
             image = image.convert("RGB")
@@ -155,9 +143,10 @@ def main(argv: list[str] | None = None) -> int:
         key = (os.getenv("MODELSCOPE_API_KEY") or os.getenv("MODELSCOPE_TOKEN") or "").strip()
         if not key or not all(33 <= ord(character) <= 126 for character in key):
             raise ModelScopeError("Set a valid MODELSCOPE_API_KEY or MODELSCOPE_TOKEN.")
+        require_image_decoder()
         generated = _generate(args.model, prompt, key)
         save_image(_convert_image(generated, output_format), args.out, args.force)
-    except (ModelScopeError, OSError, UnicodeError) as exc:
+    except (ModelScopeError, OSError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 

@@ -8,6 +8,7 @@
 /browse/
 /shards/
 /shards.json
+/*-shards.json
 
 # Local DesignX state and archive staging
 /.designx/

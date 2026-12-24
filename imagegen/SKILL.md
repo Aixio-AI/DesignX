@@ -9,7 +9,7 @@ For every reply, use the user's requested reply language or their current [conve
 
 Generates or edits images for the current project (for example website assets, game assets, UI mockups, product mockups, wireframes, logo design, photorealistic images, or infographics).
 
-For DesignX creation requests, [generate directly from the brief](../skills/designx/SKILL.md#generate-directly-from-the-brief) when the user selects original generation or explicitly requests no references. Proceed to provider selection below with an original prompt and exclude the rejected materials from inputs. Otherwise follow [template retrieval and selection](../skills/designx/SKILL.md#retrieve-a-template-before-generating).
+For new DesignX designs, complete [catalog search and template selection](../skills/designx/SKILL.md#retrieve-a-template-before-generating) before rendering. Retrieve an exact template directly if the user already selected it. After a catalog search, [generate directly from the brief](../skills/designx/SKILL.md#generate-directly-from-the-brief) only if the user expressly chose the original-design route. Exclude rejected materials from original generation inputs.
 
 When the user also asks to add the generated result to a DesignX library, pass it to [classify-design-figure](../classify-design-figure/SKILL.md#archive-and-maintain) for local archiving and operation logging.
 
@@ -36,6 +36,7 @@ This workflow can be read as ordinary Markdown by GPT, DeepSeek, Claude, Gemini,
 4. For multiple distinct assets, use distinct prompts. Generate each through the chosen route, or submit them as separate jobs when that API supports batch generation.
 5. For transparent output, request alpha through the selected tool's documented control. Preserve alpha for edits unless the user asks to change it. Verify actual transparency in the delivered pixels. If the provider lacks native alpha, use local background removal when it meets the brief and verify the cutout. Read the provider reference for supported controls.
 6. Inspect each result for the brief's composition, text, and edit constraints. Iterate with targeted changes. Use the user's destination when specified, save project assets in the project, and render preview-only results inline when supported. Use a new versioned filename for edits unless the user requests replacement. Report the provider or tool and the saved path for project assets.
+7. For the whole delivery, give the estimated Aixio splitting time above the [three numbered choices for layer splitting](../skills/designx/SKILL.md#offer-design-vectorization-after-delivery) once in the user's conversation language. Use the localized option 1 wording without pricing. Show at most one verified manual upload link. Treat no reply as a decline. For option 1 or a direct conversion request, [repeat the estimate before work and show timed stage updates](../skills/designx/SKILL.md#show-progress-for-direct-aixio-layer-splitting) for the approved batch.
 
 ## Prompt augmentation
 
@@ -119,6 +120,7 @@ Augmentation rules:
 - Add only the details needed to improve the prompt materially.
 - For edits, explicitly list invariants (`change only X; keep Y unchanged`).
 - If any critical detail is missing and blocks success, ask a question; otherwise proceed.
+- For a finished priced menu, verify the amount and currency for each item and size before rendering. Keep confirmed entries and ask only for missing prices. Reserve placeholders for explicitly approved mockups. Leave prices off when the user requests an unpriced menu.
 
 ## Examples
 

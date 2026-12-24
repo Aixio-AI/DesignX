@@ -2,17 +2,16 @@
 
 import argparse
 import base64
-from io import BytesIO
 import os
 from pathlib import Path
 import sys
 
 if __package__:
     from .image_api import ProfileError, is_loopback, validate_base_url
-    from .image_output import save_image, utf8_console
+    from .image_output import decode_image, save_image, utf8_console
 else:
     from image_api import ProfileError, is_loopback, validate_base_url
-    from image_output import save_image, utf8_console
+    from image_output import decode_image, save_image, utf8_console
 
 
 FORMATS = {".png": "PNG", ".jpg": "JPEG", ".jpeg": "JPEG", ".webp": "WEBP"}
@@ -46,13 +45,10 @@ def _request(base: str, key: str, fields: dict, image: Path | None) -> dict:
 
 
 def _decode(result: dict, expected_format: str) -> bytes:
-    from PIL import Image
-
     try:
         raw = base64.b64decode(result["data"][0]["b64_json"], validate=True)
-        with Image.open(BytesIO(raw)) as decoded:
+        with decode_image(raw) as decoded:
             actual = decoded.format
-            decoded.verify()
     except (KeyError, IndexError, TypeError, OSError, ValueError, SyntaxError):
         raise ValueError("Expected a valid inline image in data[0].b64_json.") from None
     if actual != expected_format:

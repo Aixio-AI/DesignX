@@ -25,6 +25,14 @@ def template_directory(library, skill_path):
     return checked_child(library, skill_path)
 
 
+def has_render_files(folder, metadata):
+    """Local plotting templates must ship both the example input and its script."""
+    return metadata.get("rendering_method") != "python" or all(
+        checked_child(folder, name).is_file()
+        for name in ("scripts/reference_plot.py", "references/example_data.json")
+    )
+
+
 def local_skill_paths(library, item, preferred):
     """Try the catalog path first, then the same ID under other local categories."""
     if preferred:

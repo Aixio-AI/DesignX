@@ -62,7 +62,7 @@ An author operation has `op` (`add` or `delete`), `item_id` (`tpl-` followed by 
 
 ### DesignX-Review private ledger
 
-The private `<reviewer-account>/DesignX-Review` Dataset has this file layout once the first ledger commit exists.
+The private review Dataset belongs to the official Dataset's namespace. On ModelScope, `xiabin/DesignX-Review` serves `xiabin/DesignX` by default and has this file layout once the first ledger commit exists.
 
 ```text
 .gitattributes

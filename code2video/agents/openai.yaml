@@ -1,0 +1,4 @@
+interface:
+  display_name: "Code2Video"
+  short_description: "Turn slides into narrated videos with timed animation"
+  default_prompt: "Use $code2video to make a narrated introduction video with a DesignX deck, Aixio layers, and animations timed to each spoken point."

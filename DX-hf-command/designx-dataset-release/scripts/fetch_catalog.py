@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import re
 import sys
 import tempfile
@@ -12,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'skills' / 'designx
 from dataset_platform import choose_platform
 from first_use import HF_DATASET
 from portable_files import install_new
+from shard_sources import fetch_manifest, save_local_manifest
 
 
 HUB = 'https://huggingface.co'
@@ -93,6 +95,8 @@ def fetch_catalog(directory, source=DEFAULT_SOURCE, record='catalog.json'):
     if not isinstance(metadata, dict):
         raise ValueError('The catalog _meta field must be an object.')
     origin = {'repo_id': repo_id, 'revision': sha, 'path': record_path}
+    manifest = fetch_manifest(repo_id, sha, folder) if record == 'catalog.json' else None
+    metadata.pop('designx_item_sources', None)
     if metadata.setdefault('designx_source', origin) != origin or 'designx_catalog_source' in metadata:
         metadata['designx_catalog_source'] = origin
 
@@ -102,11 +106,18 @@ def fetch_catalog(directory, source=DEFAULT_SOURCE, record='catalog.json'):
         pending = Path(scratch) / target.name
         pending.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
         try:
-            install_new(pending, target)
+            created = install_new(pending, target)
         except FileExistsError:
             if target.is_symlink():
                 raise ValueError(f'Use a regular working catalog instead of a symbolic link at {target}.')
             return catalog_state(target, 'reused')
+        if manifest is not None:
+            try:
+                save_local_manifest(directory, manifest)
+            except (OSError, ValueError):
+                if target.is_file() and os.path.samestat(created, target.lstat()):
+                    target.unlink()
+                raise
     return {'status': 'downloaded', 'path': str(target), 'source': origin}
 
 

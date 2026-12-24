@@ -38,13 +38,19 @@ def stream_hash(stream):
     return digest.hexdigest()
 
 
-def browse_rows(directory):
+def require_pyarrow():
+    """Load the publication-only dependency before starting any package work."""
     try:
         import pyarrow as pa
         import pyarrow.parquet as pq
     except ImportError as error:
-        raise ValueError('Install pyarrow to validate the DesignX browse index.') from error
+        raise ValueError('Publishing requires pyarrow. Run `python -m pip install pyarrow` '
+                         'in the environment used for dx push.') from error
+    return pa, pq
 
+
+def browse_rows(directory):
+    pa, pq = require_pyarrow()
     raw = (directory / BROWSE[0]).read_bytes()
     with gzip.open(directory / BROWSE[1], 'rb') as stream:
         require(stream.read(len(raw) + 1) == raw, 'Browse gzip differs from browse/templates.json.')
@@ -170,6 +176,11 @@ def is_dataset_card(path):
     return False
 
 
+def author_add(operation):
+    return operation['op'] == 'add' and not any(
+        key in operation for key in ('source', 'discussion_url', 'applied_commit'))
+
+
 def validate_package(directory, *, existing_rows=()):
     """Return only checked local files. Unchanged remote assets may be omitted from a staged update."""
     directory = Path(directory)
@@ -225,6 +236,8 @@ def validate_package(directory, *, existing_rows=()):
             if preview is not None:
                 validate_preview(preview)
                 names.append(name)
+    for item, operation in latest.items():
+        require(not author_add(operation) or item in seen, f'{item}: author addition missing from the browse index.')
     card = staged_file(directory, 'README.md', optional=True)
     if card is not None and is_dataset_card(card):
         names.append('README.md')

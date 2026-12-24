@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import shutil
 import sqlite3
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -142,6 +143,11 @@ class LocalDatasets:
 @unittest.skipUnless(find_spec('modelscope_hub') and find_spec('pyarrow'), 'Requires modelscope-hub and pyarrow')
 class ModelScopeWorkflowTest(unittest.TestCase):
     def test_personal_and_local_sync(self):
+        # Like the launchers, isolate MS imports from HF's identically named modules.
+        run = subprocess.run([sys.executable, '-B', __file__, '--offline'], capture_output=True, timeout=90)
+        self.assertEqual(run.returncode, 0, run.stderr.decode(errors='replace'))
+
+    def exercise(self):
         sys.path.insert(0, str(ROOT / 'DX-ms-command/commands'))
         from clone.clone_records import clone_records
         from fork.fork_records import fork_records
@@ -191,4 +197,7 @@ class ModelScopeWorkflowTest(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    unittest.main()
+    if sys.argv[1:] == ['--offline']:
+        ModelScopeWorkflowTest().exercise()
+    else:
+        unittest.main()

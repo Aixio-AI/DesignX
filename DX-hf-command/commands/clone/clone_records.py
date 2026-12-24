@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'skills' / 'designx
 
 from dataset_platform import choose_platform
 from workspace_lock import archive_lock
+from shard_sources import fetch_manifest, load_local_manifest, manifest_name, save_local_manifest, strip_item_sources
 from portable_files import install_new, sqlite_read_uri, template_paths_by_id
 from fetch_catalog import DEFAULT_SOURCE, HUB, download_record, parse_source
 from iteration import is_relative_path, read_object, require
@@ -87,6 +88,57 @@ def materialize_records(downloads, origin, directory, existing):
     validate(directory)
 
 
+def snapshot_manifests(directory, snapshot, origin, *, api=None):
+    """Pin each inventory independently, including the official base of a personal Dataset."""
+    repo = DEFAULT_SOURCE if is_official(origin['repo_id']) else origin['repo_id']
+    folder = origin['path'].rpartition('/')[0] or '.'
+    own = fetch_manifest(repo, origin['revision'], folder, api=api)
+    if own is not None:
+        yield own
+    if is_official(repo):
+        return
+    base = read_object((snapshot / 'operations.json').read_text(encoding='utf-8'))['base']
+    if not is_official(base['repo_id']) or base['catalog_path'] != 'catalog.json':
+        return
+    current = load_local_manifest(directory, DEFAULT_SOURCE)
+    meta = read_object((snapshot / 'catalog.json').read_text(encoding='utf-8'))['_meta']
+    checkpoint = meta.get('designx_upstream_revision')
+    if current is not None:
+        # A personal pull must not roll an independently synced official source back.
+        if not checkpoint or checkpoint == current.get('revision'):
+            return
+        local = directory / 'catalog.json'
+        if local.is_file():
+            prior = read_object(local.read_text(encoding='utf-8'))['_meta']
+            if prior.get('designx_upstream_revision') == checkpoint:
+                return
+    revision = checkpoint or base['revision']
+    upstream = fetch_manifest(DEFAULT_SOURCE, revision, api=api)
+    if upstream is None or upstream == current:
+        return
+    if current and current.get('revision'):
+        from huggingface_hub import HfApi
+        history = (api or HfApi(endpoint=HUB)).list_repo_commits(
+            DEFAULT_SOURCE, revision=revision, repo_type='dataset',
+        )
+        if not any(commit.commit_id == current['revision'] for commit in history):
+            return
+    yield upstream
+
+
+def stage_manifests(directory, stage, manifests):
+    """Check for filename collisions before adding sidecars to the workspace transaction."""
+    names = []
+    for data in manifests:
+        repo = data['repo_id']
+        name = manifest_name(repo)
+        load_local_manifest(directory, repo)  # Reject a conflicting owner/name or symlink.
+        require(name not in names, f'Duplicate manifest at {name}.')
+        save_local_manifest(stage, data)
+        names.append(name)
+    return names
+
+
 def catalog_paths(catalog):
     metadata = catalog.get('_meta')
     require(isinstance(metadata, dict) and metadata.get('schema_version') == '5.0',
@@ -145,14 +197,14 @@ def validate(stage):
     validate_operations(stage / 'operations.json')
 
 
-def install(directory, stage, origin, *, replace_source=False):
+def install(directory, stage, origin, *, replace_source=False, manifests=()):
     state = directory / '.designx'
     require(not state.is_symlink() and (not state.exists() or state.is_dir()),
             f'Use a regular state directory at {state}.')
 
     pending = []
     source_update = None
-    for name in (*RECORDS, SOURCE_RECORD):
+    for name in (*RECORDS, SOURCE_RECORD, *manifests):
         target = directory / name
         require(not target.is_symlink(), f'Refusing to write through a symbolic link at {target}.')
         if not target.exists():
@@ -160,8 +212,11 @@ def install(directory, stage, origin, *, replace_source=False):
             continue
         require(target.is_file(), f'Expected a regular file at {target}.')
         if name == SOURCE_RECORD:
-            matches = read_object(target.read_text(encoding='utf-8')) == origin
+            saved = read_object(target.read_text(encoding='utf-8'))
+            matches = saved == origin
             if not matches and replace_source:
+                require(all(saved[k] == origin[k] for k in ('repo_id', 'revision', 'path')),
+                        'Refusing to replace the saved workspace source during recovery.')
                 source_update = target
                 continue
         elif name == 'operations.json' and is_official(origin['repo_id']):
@@ -295,11 +350,19 @@ def clone_records(directory, source=DEFAULT_SOURCE):
                 with tempfile.TemporaryDirectory(prefix='.designx-clone-', dir=directory) as scratch:
                     stage = Path(scratch)
                     materialize_records(downloads, origin, stage, existing)
+                    manifests = []
+                    # A partial repair or a cache-only clone must still work offline.
+                    cache = directory / '.designx-cache' / origin['revision']
+                    if any(not path.is_relative_to(cache) for path in downloads.values()):
+                        manifests = stage_manifests(directory, stage, snapshot_manifests(directory, stage, origin))
+                    if existing.keys().isdisjoint(OFFICIAL_RECORDS):
+                        strip_item_sources(stage)
                     state = stage / SOURCE_RECORD
                     state.parent.mkdir()
                     state.write_text(json.dumps(origin, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
                     replace_source = source == DEFAULT_SOURCE and not existing and previous is not None
-                    created = install(directory, stage, origin, replace_source=replace_source)
+                    created = install(directory, stage, origin, replace_source=replace_source,
+                                      manifests=manifests)
     except BaseException:
         if workspace_created:
             with suppress(OSError):

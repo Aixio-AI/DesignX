@@ -75,14 +75,15 @@ def validate_batch(entries, contributor, official_commit, at):
     return operation_time(at)
 
 
-def open_for_append(path):
+def open_for_append(path, *, exclusive=False):
     if path.is_symlink() or (path.exists() and not path.is_file()):
         raise ValueError('Use a regular SQLite working copy for the private review database.')
-    if not path.exists():
+    if exclusive or not path.exists():
         try:
             descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError:
-            pass
+            if exclusive:
+                raise ValueError('A working copy already exists. Use a new path to initialize a ledger.') from None
         else:
             os.close(descriptor)
     database = sqlite3.connect(path)
@@ -140,11 +141,15 @@ def append_updates(path, entries, contributor, official_commit, at):
         for statement in SCHEMA:
             database.execute(statement)
         recorded = []
+        previously_applied = []
         added = 0
         for entry in entries:
             previous = existing_update(database, entry, contributor)
             if previous is not None:
-                recorded.append(previous)
+                if previous['applied_commit'] == official_commit:
+                    recorded.append(previous)
+                else:
+                    previously_applied.append(as_operation(previous))
                 continue
             if added == 0:
                 reserve_batch(database, official_commit, timestamp)
@@ -163,7 +168,11 @@ def append_updates(path, entries, contributor, official_commit, at):
             )
             added += 1
             recorded.append(database.execute(SELECT + ' WHERE u.event_id = ?', (event_id,)).fetchone())
-        return {'added': added, 'operations': [as_operation(row) for row in recorded]}
+        return {
+            'added': added,
+            'operations': [as_operation(row) for row in recorded],
+            'previously_applied': previously_applied,
+        }
 
 
 def as_operation(row):

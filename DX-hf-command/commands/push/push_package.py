@@ -16,8 +16,9 @@ from preview_paths import asset_prefix, row_preview_names
 from pull.catalog_merge import read_snapshot
 from pull.log_merge import read_log
 from pull.pull_records import encoded, install, locked_workspace, repo_url, selected_source
+from shard_sources import load_local_manifest, manifest_name, strip_item_sources
 from .push_records import check_workspace_base, prepare_submission_log
-from .shards import MANIFEST, validate_manifest
+from .shards import LEGACY_MANIFEST, validate_manifest
 
 
 BROWSE = 'browse/templates.json'
@@ -110,11 +111,11 @@ def row_assets(row):
     yield from row_preview_names(row, allow_shards=True, legacy_shards=False)
 
 
-def retired_indexes(previous, staged):
+def retired_indexes(previous, staged, name):
     """Remove only the generated indexes for a shard with no remaining active templates."""
     if previous is None:
         return set()
-    current = read_object((staged / MANIFEST).read_text(encoding='utf-8'))
+    current = read_object((staged / name).read_text(encoding='utf-8'))
     retired = {group['path'] for group in previous['shards']} - {group['path'] for group in current['shards']}
     return {folder + name for folder in retired for name in (*OFFICIAL_RECORDS, *INDEXES)}
 
@@ -137,21 +138,33 @@ def retained_files(api, repo, head, rows, local, remote):
     return retained
 
 
-def stage_package(directory, staged, from_workspace, previous, previous_manifest=None):
-    from .package_files import validate_package
-    from .stage_workspace import stage_workspace
+def stage_package(directory, staged, from_workspace, repo_id, previous, previous_manifest=None):
+    from .package_files import read_manifest, validate_package
+    from .stage_workspace import stage_workspace, write_json
 
     if from_workspace:
-        stage_workspace(directory, staged, previous.values(), previous_manifest=previous_manifest)
+        stage_workspace(directory, staged, previous.values(), previous_manifest=previous_manifest, repo_id=repo_id)
     else:
-        for name in validate_package(directory, existing_rows=previous.values(), previous_manifest=previous_manifest):
+        names = validate_package(directory, existing_rows=previous.values(), previous_manifest=previous_manifest,
+                                 repo_id=repo_id, legacy_input=True)
+        current = manifest_name(repo_id)
+        for name in names:
+            if name in (LEGACY_MANIFEST, current):
+                # A commit cannot contain its own SHA. Only the local verified copy gets that pin.
+                data = read_manifest(directory / name, name, repo_id)
+                data.pop('revision', None)
+                write_json(staged / current, {'repo_id': repo_id, **data})
+                continue
             dest = staged / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(directory / name, dest)
+        strip_item_sources(staged)
 
 
-def push_package(directory, repo=None, path=None, expected_parent=None, prior_folders=()):
-    from .package_files import validate_package
+def push_package(directory, repo=None, path=None, expected_parent=None, prior_folders=(), *, private=False):
+    from .package_files import read_manifest, select_manifest, require_pyarrow, validate_package
+    require_pyarrow()
+
     from huggingface_hub import CommitOperationAdd, CommitOperationDelete, HfApi, get_token
     from huggingface_hub.errors import RepositoryNotFoundError
 
@@ -159,7 +172,8 @@ def push_package(directory, repo=None, path=None, expected_parent=None, prior_fo
     require(directory.is_dir() and not directory.is_symlink(), 'Supply a DesignX workspace or prepared template package directory.')
     require(expected_parent is None or re.fullmatch(r'[0-9a-f]{40}', expected_parent),
             '--expected-parent requires the full personal Dataset commit SHA.')
-    from_workspace = not any((directory / name).exists() for name in (*INDEXES, MANIFEST))
+    # Local workspaces may contain manifests for several repositories but no published browse indexes.
+    from_workspace = not any((directory / name).exists() for name in INDEXES)
     choose_platform(directory, 'hf', repo)
     token = get_token()
     require(token, 'Run `hf auth login` on this machine and retry `dx push`.')
@@ -174,10 +188,12 @@ def push_package(directory, repo=None, path=None, expected_parent=None, prior_fo
         require(value == '.' or is_relative_path(value), 'Use a repository-relative folder or a single dot.')
     require(repo_id.split('/')[0].casefold() == user.casefold() and repo_id.casefold() != DEFAULT_SOURCE.casefold(),
             f'Choose a personal Dataset owned by {user} for dx push.')
+    manifest = manifest_name(repo_id)
 
     with ExitStack() as stack:
         if from_workspace:
             stack.enter_context(locked_workspace(directory))
+            load_local_manifest(directory, repo_id)  # Detect colliding filenames before any remote write.
         temp = stack.enter_context(TemporaryDirectory(prefix='.designx-push-', dir=directory if from_workspace else None))
         scratch = Path(temp)
         staged = scratch / 'package'
@@ -185,45 +201,50 @@ def push_package(directory, repo=None, path=None, expected_parent=None, prior_fo
 
         staged_for_new_repo = False
         try:
-            head = api.dataset_info(repo_id, revision=branch, expand=['sha']).sha
+            info = api.dataset_info(repo_id, revision=branch, expand=['sha', 'private'] if private else ['sha'])
+            require(not private or info.private is True, f'--private requires a private Dataset. Check {repo_id}.')
+            head = info.sha
         except RepositoryNotFoundError as error:
             if getattr(error.response, 'status_code', None) != 404 or expected_parent is not None or branch != 'main':
                 raise
-            stage_package(directory, staged, from_workspace, {})
-            validate_package(staged)
-            api.create_repo(repo_id=repo_id, repo_type='dataset', private=False, exist_ok=True)
+            stage_package(directory, staged, from_workspace, repo_id, {})
+            validate_package(staged, repo_id=repo_id)
+            api.create_repo(repo_id=repo_id, repo_type='dataset', private=private, exist_ok=True)
             info = api.dataset_info(repo_id, revision=branch, expand=['sha', 'private', 'gated'])
-            require(info.private is False and not info.gated,
-                    f'{repo_id} must be a public Dataset for automatic initialization.')
+            require(info.private is private and not info.gated,
+                    f'Unexpected visibility or gated access during initialization of {repo_id}.')
             head = info.sha
             staged_for_new_repo = True
         require(isinstance(head, str) and re.fullmatch(r'[0-9a-f]{40}', head), 'Could not pin the personal Dataset head.')
-        headers = remote_entries(api, repo_id, head, folder, (*RECORDS, *INDEXES, MANIFEST, 'README.md'))
+        headers = remote_entries(api, repo_id, head, folder,
+                                 (*RECORDS, *INDEXES, manifest, LEGACY_MANIFEST, 'README.md'))
         for group in (RECORDS, INDEXES):
             found = set(group) & headers.keys()
             require(not found or found == set(group), 'Incomplete existing records or browse indexes at the target path.')
         previous = browse_rows(download(api, repo_id, head, headers[BROWSE])) if BROWSE in headers else {}
         previous_manifest = None
-        if MANIFEST in headers:
+        source = select_manifest(headers, repo_id)
+        if source:
             require(BROWSE in headers, 'Missing browse indexes for the existing shard manifest.')
-            prior = download(api, repo_id, head, headers[MANIFEST])
-            previous_manifest = read_object(prior.read_text(encoding='utf-8'))
+            prior = download(api, repo_id, head, headers[source])
+            previous_manifest = read_manifest(prior, source, repo_id)
             validate_manifest(previous_manifest, previous.values())
         else:
             require(not any(asset_prefix(row.get('download')) for row in previous.values()),
-                    'Existing sharded paths require a pinned shards.json.')
+                    f'Existing sharded paths require a pinned {manifest}.')
 
         if not staged_for_new_repo:
-            stage_package(directory, staged, from_workspace, previous, previous_manifest)
+            stage_package(directory, staged, from_workspace, repo_id, previous, previous_manifest)
         elif from_workspace and (previous or previous_manifest is not None):
             # Another publisher populated the Dataset while we were staging.
             shutil.rmtree(staged)
             staged.mkdir()
-            stage_package(directory, staged, from_workspace, previous, previous_manifest)
+            stage_package(directory, staged, from_workspace, repo_id, previous, previous_manifest)
         if from_workspace and (expected_parent is None or expected_parent == head):
             check_workspace_base(repo_id, head, '' if folder == '.' else folder, directory, staged, scratch,
                                  'catalog.json' in headers)
-        names = validate_package(staged, existing_rows=previous.values(), previous_manifest=previous_manifest)
+        names = validate_package(staged, existing_rows=previous.values(), previous_manifest=previous_manifest,
+                                 repo_id=repo_id)
         if 'README.md' in names and (folder != '.' or 'README.md' in headers):
             names = [name for name in names if name != 'README.md']
         rows = browse_rows(staged / BROWSE)
@@ -240,7 +261,9 @@ def push_package(directory, repo=None, path=None, expected_parent=None, prior_fo
                     previous[item]['source_path'],
                     f'The package would drop hosted template {item}. Record its removal or carry it forward.')
         hashes = {name: local_hashes(staged / name) for name in names}
-        obsolete = retired_indexes(previous_manifest, staged)
+        obsolete = retired_indexes(previous_manifest, staged, manifest)
+        if source == LEGACY_MANIFEST:
+            obsolete.add(LEGACY_MANIFEST)
         paths = set(names) | obsolete
         paths.update(name for row in rows.values() for name in row_assets(row))
         remote = remote_entries(api, repo_id, head, folder, sorted(paths))
@@ -273,7 +296,13 @@ def push_package(directory, repo=None, path=None, expected_parent=None, prior_fo
         if from_workspace:
             origin = {'repo_id': repo_id, 'revision': revision,
                       'path': str(PurePosixPath(folder) / 'catalog.json')}
-            install(directory, staged, origin)
+            manifests = []
+            if manifest in names:
+                data = read_manifest(staged / manifest, manifest, repo_id)
+                if folder != '.':
+                    data['folder'] = folder
+                manifests.append({**data, 'revision': revision})
+            install(directory, staged, origin, manifests=manifests)
         return {'status': 'uploaded' if changed else 'up-to-date', 'repo_id': repo_id, 'revision': revision,
                 'url': repo_url(repo_id, revision, '' if folder == '.' else folder),
                 'uploaded': [str(PurePosixPath(folder) / n) for n in changed]}
@@ -284,7 +313,8 @@ def run_push(args):
         if args.directory and args.directory_option:
             raise ValueError('Pass one directory as a positional argument or with --directory.')
         directory = args.directory or args.directory_option or Path(__file__).resolve().parents[3]
-        result = push_package(directory, args.repo, args.path, args.expected_parent, args.prior_folder)
+        result = push_package(directory, args.repo, args.path, args.expected_parent, args.prior_folder,
+                              private=args.private)
     except Exception as error:
         status = getattr(getattr(error, 'response', None), 'status_code', None)
         if status in (401, 403):
@@ -307,6 +337,8 @@ def configure_push(parser):
     parser.add_argument('directory', type=Path, nargs='?', help='DesignX workspace or prepared template package')
     parser.add_argument('--directory', dest='directory_option', type=Path, help='DesignX workspace or prepared template package')
     parser.add_argument('--repo', help='Personal Dataset ID or tree URL (default: saved destination or your DesignX-dev)')
+    parser.add_argument('--private', action='store_true',
+                        help='Create a missing Dataset as private and refuse to push to a public Dataset')
     parser.add_argument('--path', help='Destination folder in the personal Dataset, or . for the root')
     parser.add_argument('--expected-parent', help='Personal commit used while preparing this package')
     parser.add_argument('--prior-folder', action='append', default=[], help='Earlier publication folder for these events')

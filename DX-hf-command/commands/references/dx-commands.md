@@ -2,7 +2,7 @@
 
 These examples work by intent in any language. Use the user's [conversation language](../../../skills/designx/SKILL.md#conversation-language) for all replies and confirmations. Keep literal commands and technical identifiers unchanged.
 
-Use these requests in any host that can read the DesignX instructions. The [command guide](../SKILL.md) describes the local runtime. The six Dataset commands are `clone`, `fork`, `pull`, `push`, `sync-local` and `sync-upstream`. The root launcher also provides local search and host tools. Follow the linked workflows for the remaining chat requests. Use the DesignX checkout root as the default library workspace, or the workspace explicitly named by the user. Keep the library's three records together at that workspace root. Track the pinned source, the author's publish destination, and the official Dataset separately. When a workflow needs a source and none is recorded or supplied, use `AIXIO/DesignX`. The write destination follows the command and the user's request.
+Use these requests in any host that can read the DesignX instructions. The [command guide](../SKILL.md) describes the local runtime. The six Dataset commands are `clone`, `fork`, `pull`, `push`, `sync-local` and `sync-upstream`. The root launcher also provides local archiving, search and host tools. Follow the linked workflows for the remaining chat requests. Use the DesignX checkout root as the default library workspace, or the workspace explicitly named by the user. Keep the library's three records together at that workspace root. Track the pinned source, the author's publish destination, and the official Dataset separately. When a workflow needs a source and none is recorded or supplied, use `AIXIO/DesignX`. The write destination follows the command and the user's request.
 
 Compare templates by ID. Use the catalog path and metadata to compare classification, the prompt or bundle digest to compare instructions, and the ordered-image digest to compare source images. An unavailable bundle gives an unknown comparison for its contents. Preserve operation history and batch ordering and apply the command's timestamp rules. Use [the published file formats](../../designx-dataset-release/references/file-formats.md) to prepare or validate release files.
 
@@ -66,10 +66,20 @@ Resolve the requested version or operation batch and inspect its before and afte
 
 Verify the selected official revision, including the catalog, indexes and assets. Verify the related official update records in the private review store. Create the requested version tag at that revision and record the release notes and pinned commit. Use formal release files when the official library already uses that protocol or the maintainer asks for them. [Formal release files](../../designx-dataset-release/references/file-formats.md#formal-release-files)
 
+## Archive templates locally
+
+### `dx add`
+
+For an “add this template” request, [prepare the reference, candidate and English instructions](../../../classify-design-figure/SKILL.md#archive-and-maintain) for the user. From the checkout root run `python dx add --asset "INPUT" --record "candidate.json" --english-skill "SKILL.en.md"`. Use `--directory "WORKSPACE"` for another library or `python dx add --batch "jobs.json"` for [multiple independent templates](../../../classify-design-figure/SKILL.md#add-multiple-templates). This local command updates the catalog, index and author log automatically. Report created and reused paths. Publishing is separate.
+
 ## Find templates
 
 ### `dx search`
 
 Run `python dx search "QUERY" --directory "WORKSPACE" --limit 10` to rank the full catalog and cache previews for every page of each result. Reuse verified local files and fetch missing previews from the recorded source. For ranking alone, add `--no-previews` or call the read-only `designx_search` through the [client tools](../../../skills/designx/references/clients.md).
 
-Follow the [retrieval workflow](../../../classify-design-figure/SKILL.md#retrieve) to present matching IDs, classifications and previews in reference order. Report any unavailable pages without dropping the template from the ranking.
+For a [multilingual brief](../../../classify-design-figure/SKILL.md#multilingual-template-search), derive a short English topic and use `--variant` for the original subject and close equivalents. Pass the format separately, for example `python dx search "coffee festival" --variant "festival del café" --type Poster --aspect-ratio portrait --no-previews`. Repeat `--exclude ID` for each template already shown.
+
+By default, search keeps up to 40 initial matches. If fewer than `min(10, limit)` distinct, relevant, unseen templates qualify, it keeps exact matches first and considers nearby ratios in the same orientation. The agent can add up to three ordered fallback topics, as in `python dx search "lemon soda" --broader "sparkling beverage" --broader beverage`. Search uses these only as needed. Use `--strict` to disable broadening and omit `--broader` in that mode.
+
+Check `relaxed_filters` and the original `aspect_ratios` before adapting a template to the requested output type and ratio. Follow the [retrieval workflow](../../../classify-design-figure/SKILL.md#retrieve) to present matching IDs, classifications and previews in reference order. Report any unavailable pages without dropping the template from the ranking.

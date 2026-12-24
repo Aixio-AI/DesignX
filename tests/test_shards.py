@@ -52,6 +52,15 @@ class ShardTest(unittest.TestCase):
         self.assertEqual(shards.prefix(40000), 'shards/10/')
         self.assertEqual(shards.prefix(40001), 'shards/11/')
 
+    def test_named_manifest_source(self):
+        active = {A: 1}
+        before = shards.build_manifest(None, active, rows(active), repo_id='author/my-templates')
+        self.assertEqual(before['repo_id'], 'author/my-templates')
+        shards.validate_manifest({**before, 'revision': 'b' * 40}, rows(active), before)
+        for patch in ({'repo_id': 'other/templates'}, {'revision': 'main'}, {'repo_id': None}):
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                shards.validate_manifest({**before, **patch}, rows(active), before)
+
     def test_retire_last_slot_then_entire_shard(self):
         before = manifest({A: 1, B: 4001, C: 4002})
         partial = manifest({A: 1, B: 4001}, before)

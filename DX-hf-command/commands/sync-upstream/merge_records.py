@@ -6,9 +6,9 @@ import shutil
 import sqlite3
 
 from clone.clone_records import DEFAULT_SOURCE, OFFICIAL_RECORDS, download_records, validate_catalog_index
-from portable_files import sqlite_read_uri
+from shard_sources import strip_item_sources
 from iteration import read_object
-from pull.catalog_merge import merge_catalog, read_snapshot
+from pull.catalog_merge import merge_catalog
 from pull.pull_records import encoded, repo_url
 
 
@@ -36,69 +36,14 @@ def write_catalog(output, catalog):
     filecmp.clear_cache()
 
 
-def template_ids(directory):
-    uri = sqlite_read_uri(directory / 'search-index.sqlite3', immutable=True)
-    with closing(sqlite3.connect(uri, uri=True)) as db:
-        return {path.rsplit('/', 1)[-1] for (path,) in db.execute('SELECT path FROM templates')}
-
-
-def same_source_file(source, origin):
-    return (isinstance(source, dict) and str(source.get('repo_id', '')).casefold() == origin['repo_id'].casefold()
-            and source.get('path') == origin['path'])
-
-
-def pin_upstream_sources(base, personal, official, output, origin):
-    """Point newly imported or revised official templates to their actual asset source."""
-    added = template_ids(output) - template_ids(personal)
-    if not added and same_public_records(base, official):
-        return
-    path = output / 'catalog.json'
-    catalog = read_object(path.read_text(encoding='utf-8'))
-    meta = catalog['_meta']
-    overrides = meta.get('designx_item_sources', {})
-    if not isinstance(overrides, dict):
-        raise ValueError('Catalog metadata designx_item_sources must map template IDs to sources.')
-    added.difference_update(overrides)
-    previously_pinned = {item for item, value in overrides.items()
-                         if same_source_file(value, origin) and value.get('revision') != origin['revision']}
-    default = meta.get('designx_source')
-    stale_default = default is None or (same_source_file(default, origin) and default != origin)
-    if not (added or previously_pinned or stale_default):
-        return
-
-    upstream_meta = read_object((official / 'catalog.json').read_text(encoding='utf-8'))['_meta']
-    source = upstream_meta.get('designx_source') or origin
-    if same_source_file(source, origin):
-        source = origin
-    changes = {} if meta.get('designx_source') == source else dict.fromkeys(sorted(added), source)
-
-    # Respect explicit source overrides in the new official catalog. Advance a
-    # fork's stale official pin only for a changed template that takes the new
-    # official version (taxonomy, path and indexed document) in the merge.
-    if previously_pinned or (stale_default and default != source):
-        old = read_snapshot(base).items
-        latest = read_snapshot(official).items
-        merged = read_snapshot(output).items
-        candidates = previously_pinned
-        if stale_default and default != source:
-            candidates.update(old.keys() - overrides.keys())
-        candidates.difference_update(upstream_meta.get('designx_item_sources', {}))
-        for item in sorted(candidates & old.keys() & latest.keys()):
-            if old[item] != latest[item] and merged.get(item) == latest[item]:
-                changes[item] = source
-    if changes:
-        meta['designx_item_sources'] = {**overrides, **changes}
-        write_catalog(output, catalog)
-
-
 def merge_upstream(base, personal, official, output, official_origin, *, same_asset=None, record_checkpoint=True):
     """Prepare a catalog and matching index for a guarded commit to the fork."""
     output.mkdir(parents=True, exist_ok=True)
     merge_catalog(base, personal, official, output, same_asset=same_asset)
-    pin_upstream_sources(base, personal, official, output, official_origin)
-    if record_checkpoint and same_public_records(personal, output):
-        # The fork already contains these changes. Publish the checkpoint in
-        # the catalog rather than changing the author's operations.json.
+    strip_item_sources(output)
+    if record_checkpoint:
+        # A fresh personal clone needs a single upstream checkpoint to fetch
+        # the corresponding official manifest. The author log keeps its original base.
         catalog = read_object((output / 'catalog.json').read_text(encoding='utf-8'))
         catalog['_meta']['designx_upstream_revision'] = official_origin['revision']
         write_catalog(output, catalog)

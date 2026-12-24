@@ -11,7 +11,7 @@ README.md
 .gitattributes
 catalog.json
 search-index.sqlite3
-shards.json
+<owner>-<dataset>-shards.json
 browse/templates.json
 browse/templates.json.gz
 browse/templates.parquet
@@ -25,20 +25,24 @@ shards/<N>/previews/<template_id>/001.webp
 shards/<N>/previews/<template_id>/002.webp  # if the template has a second image
 ```
 
-Use this layout for official releases and new personal publications. Each numbered folder is independently browsable. Root browse rows include `shards/<N>/` on both asset paths. The corresponding shard rows omit exactly that prefix. Keep every page with its ZIP. Both catalogs and ZIP members use the same logical `items/...` paths. Only the root carries `operations.json` when present. Existing personal libraries with flat asset paths continue in that layout. Read historic official shard names directly from pinned rows.
+Use this layout for official releases and new personal publications. Each numbered folder is independently browsable. Root browse rows include `shards/<N>/` on both asset paths. The corresponding shard rows omit exactly that prefix. Keep every page with its ZIP. Both catalogs and ZIP members use the same logical `items/...` paths. Keep `operations.json` at the root of local author workspaces and personal Datasets only. Exclude it from `AIXIO/DesignX` and all shards. Existing personal libraries with flat asset paths continue in that layout. Read historic official shard names directly from pinned rows.
 
-### `shards.json`
+### Repository shard manifest
 
-The manifest describes only templates hosted at this destination. Read it at the same revision as the root browse table. A personal Dataset has its own sequence space and keeps inherited entries in the root catalog with their original source pins.
+The manifest describes only templates hosted at this destination. Read it at the same revision as the root browse table. The catalog and search index describe searchable content. A separate manifest locates files for each repository. A personal Dataset has its own sequence space, including when it is private.
+
+- Name the file by replacing the slash in the Dataset ID with a hyphen and adding `-shards.json`. For example, `AIXIO-DesignX-shards.json` declares `"repo_id": "AIXIO/DesignX"` and `team-art-photo-dev-shards.json` can declare `"repo_id": "team-art/photo-dev"`. Read the declared ID and check it against the repository. Reject filename collisions before replacing a local manifest.
+- Keep manifests beside the local catalog. Look up the ID in the selected repository’s `sequence_by_id` after search. A personal publication under a subfolder can also carry a local `folder` relative to the repository root. Publish only the destination’s own manifest. Keep private manifests in authorized workspaces.
+- Read historical `shards.json` at a pinned source when the named file is absent. Preserve all assignments and retired positions. Replace the old filename in the same guarded commit as the new manifest.
 
 - `capacity` is 4000, `templates` counts active IDs and `lookup` is `browse/templates.parquet`. Each `sequence_by_id` entry maps one template ID to a unique positive integer. Compute `N = (sequence - 1) // 4000 + 1` and use its decimal representation with no leading zeros.
 - Each entry of `shards`, ordered by `number`, has `path` equal to `shards/<N>/`, active `templates`, the sum of `pages`, `first_sequence = (N - 1) * 4000 + 1` and `last_sequence = min(N * 4000, highest_allocated)`. Omit empty shards.
 - Preserve surviving IDs and leave retired positions vacant. Append each distinct new ID after the maximum of the previous sequences, shard ends and optional top-level `last_sequence`. Keep that top-level field when the last allocated position falls in a retired shard. For example, after 39,399 allocations and 29 removals, the next template gets 39,400 in shard 10. Sequence 40,001 starts shard 11.
-- For official publication, bind `_meta.designx_item_sources` in the root catalog after committing the shard files. Each ID points to `AIXIO/DesignX`, the verified asset commit and `shards/<N>/catalog.json`. Recompute the root SQLite header hash. [Staging and publication](protocol.md#publishing-a-release)
+- For official publication, set `revision` in the manifest to the verified asset commit. A personal manifest committed together with its assets takes the pinned download revision on installation. Keep `designx_item_sources` and shard paths out of both the catalog and SQLite documents. Update the SQLite header hash when catalog bytes change. [Staging and publication](protocol.md#publishing-a-release)
 
 ### `catalog.json`
 
-The root is an object. The reserved `_meta` object has `schema_version: "5.0"` and preserves the hierarchy, vocabulary, aliases, and provenance. Every other root key is a Type label. The seven levels are Type → Scenario → Purpose → Domain → Subject → Visual Style → Color Palette. An intermediate array contains single-key objects for the next level. A Color Palette leaf is an array of paths such as `items/poster/tpl-0123456789abcdef0123`. Include each path once and keep each leaf within the limit in the archive schema. Preserve the source of inherited entries in `_meta.designx_source` with `repo_id`, `revision`, and `path`, plus any per-item source overrides. When the immediate fetched catalog differs from the inherited default, the fetch helper records it in `_meta.designx_catalog_source` with the same three fields. [Catalog schema and a complete example](../../../classify-design-figure/references/archive-schema.md#catalog-json)
+The root is an object. The reserved `_meta` object has `schema_version: "5.0"` and preserves the hierarchy, vocabulary, aliases, and provenance. Every other root key is a Type label. The seven levels are Type → Scenario → Purpose → Domain → Subject → Visual Style → Color Palette. An intermediate array contains single-key objects for the next level. A Color Palette leaf is an array of paths such as `items/poster/tpl-0123456789abcdef0123`. Include each path once and keep each leaf within the limit in the archive schema. Preserve the source of inherited entries in `_meta.designx_source` with `repo_id`, `revision`, and `path`. Keep template locations in the repository manifests. When the immediate fetched catalog differs from the inherited default, the fetch helper records it in `_meta.designx_catalog_source` with the same three fields. [Catalog schema and a complete example](../../../classify-design-figure/references/archive-schema.md#catalog-json)
 
 ### `operations.json`
 
@@ -77,7 +81,7 @@ An author operation has `op` (`add` or `delete`), `item_id` (`tpl-` followed by 
 
 ### DesignX-Review private ledger
 
-The private `<reviewer-account>/DesignX-Review` Dataset has this file layout once the first ledger commit exists.
+The private review Dataset belongs to the official Dataset's namespace. On Hugging Face, `AIXIO/DesignX-Review` serves `AIXIO/DesignX` by default and has this file layout once the first ledger commit exists.
 
 ```text
 .gitattributes

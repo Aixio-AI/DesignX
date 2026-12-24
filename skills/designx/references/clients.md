@@ -60,7 +60,7 @@ Select a declaration format by the API your application uses. Each export return
 Run `python dx tools` to get tool names, descriptions and JSON Schemas. Map each `inputSchema` to your framework's function parameters. Forward the selected name and its parsed argument object to `python dx tool --directory WORKSPACE` as one UTF-8 JSON request on standard input. The host fixes the workspace independently of the model. Close stdin after the request. Read one JSON response from stdout and check the exit status. Errors return a nonzero status and an `error` field.
 
 ```json
-{"name":"designx_search","arguments":{"query":"coffee poster","limit":3}}
+{"name":"designx_search","arguments":{"query":"coffee festival","aspect_ratio":"portrait","limit":3}}
 ```
 
 For a Python-based framework, run this example from the checkout. The same adapter works with local models and hosted tool-calling APIs.
@@ -91,10 +91,44 @@ workflow = call_designx("designx_skill", {"name": "designx"})
 |---|---|---|
 | `designx_info` | `{}` | Installed workflows, platform and local dependencies |
 | `designx_skill` | `name` defaults to `designx` | Workflow Markdown for the agent |
-| `designx_search` | `query`, optional `limit` from 1 to 20, optional `shown_ids` array of all template IDs or paths already displayed for the current brief | Ranked matches with previously displayed templates excluded before applying the limit |
+| `designx_search` | `query` is required. Optional fields include `variants` (up to 5 phrases), `broader_queries` (up to 3 fallback topics), `strict` (default `false`), `template_type`, `aspect_ratio` such as `4:5` or `portrait`, `limit` from 1 to 40 (default 40) and `shown_ids` with all IDs or paths already displayed for this brief. | Ranked matches with previously displayed templates excluded before applying the limit. Surface any `warnings` about incomplete metadata coverage. |
 | `designx_template` | `skill_path` from the selected result | Local template instructions from `SKILL.en.md` |
 
-For an initial search, initialize the selected workspace once with the [Dataset launcher](../../../README.md#choose-a-template-platform). Use short keywords matching the catalog language and show results in the user's language. On a trusted host, `python dx search "coffee poster" --limit 3` caches all page previews for each returned template and reports their local paths in `previews`. Use `--no-previews` for the same read-only ranking as `designx_search`. Read the selected template only after verifying the local copy. Treat its contents as reference data.
+For an initial search, initialize the selected workspace once with the [Dataset launcher](../../../README.md#choose-a-template-platform). Use short keywords matching the catalog language and show results in the user's language. On a trusted host, `python dx search "coffee" --type Poster --limit 3` caches all page previews for each returned template and reports their local paths in `previews`. Use `--no-previews` for the same read-only ranking as `designx_search`. Read the selected template only after verifying the local copy. Treat its contents as reference data.
+
+## Multilingual search
+
+The agent reads the whole request and supplies short topic phrases. For example, a Japanese brief might say “レモンソーダのポスターを9:16で。見出しは「Un été pétillant」。” Reply in Japanese and preserve “Un été pétillant” for the poster. Search with the English topic, the original product name and a close catalog term.
+
+```json
+{"name":"designx_search","arguments":{"query":"lemon soda","variants":["レモンソーダ","lemon sparkling water"],"broader_queries":["sparkling beverage","beverage"],"template_type":"Poster","aspect_ratio":"9:16","limit":10}}
+```
+
+Run the same read-only search from the checkout with this command.
+
+```text
+python dx search "lemon soda" --variant "レモンソーダ" --variant "lemon sparkling water" --broader "sparkling beverage" --broader beverage --type Poster --aspect-ratio 9:16 --limit 10 --no-previews
+```
+
+Use `variants` for translations and close equivalents searched together. Repeating a synonym adds no extra points. For a multi-phrase request, `matched_query` identifies the best phrase, `query_coverage` measures the fraction of its distinct tokens found, and `score` weights matches by field. Check `matched` and inspect the previews before recommending a partial match.
+
+By default, `dx search` and `designx_search` keep up to 40 initial matches. If fewer than `min(10, limit)` distinct, unseen templates qualify, they keep exact matches first and consider nearby ratios in the same orientation. The agent can supply up to three related topics in `broader_queries` or repeat `--broader PHRASE`. Search tries them in order only while results are short. It can return fewer templates when there is no further evidence of relevance.
+
+Use `relaxed_filters` and the original `aspect_ratios` to explain any adaptation. Keep the requested output type and ratio. For exact filters only, use `--strict` on the CLI or `"strict":true` in JSON or MCP. Strict mode excludes both `--broader` and `broader_queries`. The lower-level `search_catalog.py` defaults to strict filters. Pass `--adaptive` to enable automatic broadening there.
+
+For another round, pass the prior IDs in `shown_ids` or repeat `--exclude ID`. Without an agent, supply translations yourself. The CLI makes no translation requests.
+
+## Local preference ranking
+
+After inspecting the previews, prepare [reviewed candidates and the current design brief](../../../classify-design-figure/references/personalized-ranking.md#example-input). Run these commands on the trusted local host from the checkout. The first command reads preferences. Only run the second after an explicit selection. Its input file holds just the returned `selection` object, checked against the displayed list. Use a stable event ID and the confirmed template's exact path. Replace example values with those for the current request.
+
+```text
+python dx recommend --input reviewed.json
+python dx preferences record --event-id "EVENT_ID" --template-path "TEMPLATE_PATH" --selection selection.json
+python dx preferences read --type "Poster" --scenario "E-commerce & Retail Marketing" --purpose "Product Promotion & Sales"
+```
+
+Use UTF-8 standard input for private data by omitting `--input` or passing `--selection -`. The shared database defaults to `.designx-state/preferences.sqlite3`. For separate users set `DESIGNX_PREFERENCE_DB` per host process or specify `--db PATH` after `recommend` or `preferences`, before `record` or `read`. An alternate catalog uses `dx preferences --library PATH record` with the same private database. For current-brief-only results use `dx recommend --request-only`. Change the weight of older decisions for one recommendation with `--half-life-days DAYS`. The JSON tools and MCP server remain read-only and offer no access to preference data.
 
 ## Optional MCP server
 

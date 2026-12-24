@@ -24,7 +24,11 @@ For historical URL-only posts, keep the original pinned folder or root readable 
 
 Use the maintainer’s ModelScope CLI session to access the private Dataset. In Python, add `DESIGNX_ROOT/DX-ms-command/designx-dataset-release/scripts` to the import path, then `from ms_hub import ModelScopeApi, get_token` and `api = ModelScopeApi(endpoint="https://www.modelscope.cn", token=get_token())`. If sign-in is needed, follow the [ModelScope access-token login](../SKILL.md#sign-in-to-modelscope).
 
-Use `<reviewer-account>/DesignX-Review` as the default private ModelScope Dataset for reviews of `xiabin/DesignX` issues. Resolve `<reviewer-account>` from the authenticated maintenance account with `api.whoami()["name"]`. Use a private Dataset explicitly designated by the maintainer when supplied, including a previously configured `repo_id` in `DESIGNX_ROOT/.designx-state/modelscope/review-store.json`. If the default Dataset is missing and the reviewer is authorized, create it with `api.create_repo(repo_id, repo_type="dataset", private=True, exist_ok=True)`. Check `api.dataset_info(repo_id, revision="master").private` and stop if the result is uncertain or false. Before reading or writing the ledger, verify that the Dataset is private and its access is limited to authorized maintainers. Store maintainer decisions and verified official updates together in `reviews/review-decisions.sqlite3`. Follow the [standard private ledger layout and schema](../../designx-dataset-release/references/file-formats.md#designx-review-private-ledger). Keep gallery files, exported selections, and merge staging in the local review directory.
+Use the official Dataset's namespace to select its private review Dataset. For `xiabin/DesignX`, the default is `xiabin/DesignX-Review` on `master`. Use `api.whoami()["name"]` for the reviewer identity recorded in the ledger. Honor a private Dataset explicitly designated within the official namespace, including a matching `repo_id` in `DESIGNX_ROOT/.designx-state/modelscope/review-store.json`. If the default Dataset is missing and the reviewer is authorized, create it with `api.create_repo(repo_id, repo_type="dataset", private=True, exist_ok=True)`.
+
+Check `api.dataset_info(repo_id, revision="master").private` and stop if the result is uncertain or false. Before reading or writing the ledger, verify that only authorized maintainers have access. When the maintainer requests a legacy import, reconcile the authorized history with the official owner's ledger. Preserve existing decisions and verified updates, and verify the imported rows from the committed snapshot.
+
+Store maintainer decisions and verified official updates together in `reviews/review-decisions.sqlite3`. Follow the [standard private ledger layout and schema](../../designx-dataset-release/references/file-formats.md#designx-review-private-ledger). Keep gallery files, exported selections, and merge staging in the local review directory.
 
 Pin the private ledger before filtering. Set `private_head` from `api.dataset_info(repo_id, revision="master").sha` and `review_db` to `DESIGNX_ROOT/.designx-state/modelscope/review-decisions.sqlite3`. Create its parent directory if missing. Copy the verified `reviews/review-decisions.sqlite3` at `private_head` to that maintainer-only working file. Keep the SDK cache immutable and preserve any unsaved work separately. When the remote ledger is new, start with a fresh local file for this reviewer. The `review_decisions` table stores completed approvals and rejections. The `official_updates` table stores verified applied templates. Join to `official_update_batches` on `applied_commit` for their batch and effective UTC time. Treat an accessible private Dataset with no database file as a new ledger. If the Dataset or its existing database cannot be verified, report that the previous decisions could not be checked and pause the shortlist.
 
@@ -49,6 +53,12 @@ private_head = commit.oid
 ```
 
 ## Review history
+
+Only after verifying that the pinned private Dataset has no ledger, initialize a new working copy at an unused path. Both history queries then return empty lists. If an existing copy is missing or unreadable, recover it from the verified private revision before filtering or recording.
+
+```text
+python "DX-ms-command/commands/merge/scripts/review_decisions.py" --database "REVIEW_DB" init
+```
 
 Read the public catalog and browse inventory from the same current pinned `xiabin/DesignX` `master` revision. Write only the eligible add-operation IDs in the verified review scope to `candidate_ids.json` as a JSON array in operation order, with each ID listed once. Filter the IDs using the pinned catalog and the latest verified private ledger for the signed-in maintainer.
 
@@ -85,7 +95,7 @@ Create `manifest.json` in the review directory with this structure:
 
 Use the proposed catalog labels in Type, Scenario, Purpose, Domain, Subject, Visual Style, and Color Palette order. Use `—` for an unknown label. Use POSIX image paths relative to the manifest directory, ordered as in `reference_assets`. An item with a blocking problem takes an `issue` string explaining it and may have an empty image list. Run the gallery helper with Python 3.11 or later.
 
-The page shows the proposed classification and all reference pages. The maintainer can mark each template accepted or rejected and optionally enter a reason. The **Approve all** button (`#approve-all`) marks all selectable templates accepted, including items provisionally marked rejected. Reasons are blank by default.
+The page shows the proposed classification and all reference pages. The maintainer can mark each template accepted or rejected and optionally enter a reason. The **Approve all** button (`#approve-all`) marks all selectable templates accepted, including items provisionally marked rejected. Changing a decision clears its previous reason. Check the reasons before confirming. On a save conflict, compare the differences shown on the page and reload the saved decisions before editing again. The online page checks the latest saved decisions before each export. If another tab changed a decision or reason, reload and review the differences before exporting.
 
 If the maintainer can reach this machine’s loopback address, start the gallery from the manifest. The default enables local autosave. With a remote runner, blocked loopback access or no background processes, go directly to the private static export below. Never expose the review service on a public interface.
 
@@ -118,6 +128,8 @@ python "DX-ms-command/commands/merge/scripts/review_gallery.py" "REVIEW_DIR/mani
 Use `selected_ids` for accepted templates and `rejected_ids` for explicit rejections. The optional `reasons` object maps decided template IDs to the maintainer's nonblank reasons. A legacy `selected_ids` export remains valid. Items outside both lists remain pending, and a template can appear in only one list. Keep reasons with the private review decisions. Acceptance through any of these methods authorizes the same publication to `xiabin/DesignX` `master` after technical validation. If the author posts a new revision afterward, apply the history filter again before generating a checklist.
 
 ## Record review decisions
+
+Confirmed decisions and reasons are read-only. Replaying the same decision and reason is safe. If either differs, the entire batch fails. Read back the conflicting item, report the discrepancy and filter out confirmed items before retrying the remaining decisions.
 
 Record each explicit acceptance or rejection when the maintainer returns their choices. Leave undecided items pending and track any technical blockers separately. Store the signed-in reviewer, contributor, template ID, original `content_sha256`, decision, UTC decision time and pinned source coordinates. Include a review reason when the maintainer gives one.
 
@@ -154,6 +166,8 @@ Record the verified official commit in the private review database. The helper a
 ```text
 python "DX-ms-command/commands/merge/scripts/review_updates.py" --database "REVIEW_DB" append --entries "APPROVED_OPERATIONS" --contributor "AUTHOR_ACCOUNT" --official-commit "PUBLISHED_COMMIT_SHA" --at "EFFECTIVE_MERGE_TIME"
 ```
+
+The append receipt lists operations for the requested commit under `operations`, including same-commit retries. `added` counts only new rows. Check `previously_applied` separately for items linked to earlier commits and verify them against their original commits.
 
 Report the applied template IDs, official commit link, effective time, any repairs or pending items, and the private update record status.
 

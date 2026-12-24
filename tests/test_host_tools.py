@@ -121,7 +121,7 @@ class LocalTools(unittest.TestCase):
         request = {"name": "designx_search", "arguments": {"query": "Shenzhen poster", "limit": 1}}
         result = self.cli("tool", "--directory", ".", request=request)
         self.assertEqual(result["results"][0]["skill_path"], self.item)
-        self.assertEqual(self.cli("search", "Shenzhen poster", "--directory", "."), result)
+        self.assertEqual(self.cli("search", "Shenzhen poster", "--limit", "1", "--directory", "."), result)
         selected = self.cli("tool", "--directory", ".", request={
             "name": "designx_template", "arguments": {"skill_path": self.item}})
         self.assertEqual(selected["reference"], "深圳 café — 東京")
@@ -137,15 +137,147 @@ class LocalTools(unittest.TestCase):
         self.assertEqual(self.cli("tool", "--directory", ".", request=request), result)
         self.assertEqual(self.tools.designx_search("Shenzhen")["results"][0]["skill_path"], self.item)
 
+    def test_multilingual_search_on_cli_and_tool(self):
+        (self.workspace / self.item / "metadata.json").write_text(
+            json.dumps({"aspect_ratios": ["4:5"]}), encoding="utf-8")
+        # An unreadable test index should retain both the match and its coverage warning.
+        (self.workspace / "search-index.sqlite3").write_bytes(b"invalid index")
+        args = {"query": "cityscape", "variants": ["街並み", "Shenzhen"],
+                "template_type": "Poster", "aspect_ratio": "4:5", "limit": 1}
+        result = self.cli("tool", "--directory", ".", request={"name": "designx_search", "arguments": args})
+        self.assertTrue(result["warnings"])
+        self.assertEqual([row["skill_path"] for row in result["results"]], [self.item])
+        self.assertEqual(result["results"][0]["matched_query"], "Shenzhen")
+        cli = ("search", "cityscape", "--directory", ".", "--variant", "街並み", "--variant", "Shenzhen",
+               "--type", "Poster", "--aspect-ratio", "4:5", "--limit", "1", "--no-previews")
+        self.assertEqual(self.cli(*cli), result)
+        self.assertEqual(self.cli(*cli, "--exclude", self.item)["results"], [])
+        for change in ({"template_type": "Business Card"}, {"aspect_ratio": "5:4"},
+                       {"shown_ids": [self.item.split("/")[-1]]}, {"variants": []}):
+            self.assertEqual(self.tools.designx_search(**{**args, **change}, strict=True)["results"], [])
+        self.assertEqual(self.tools.designx_search("Shenzhen", variants=[]), self.tools.designx_search("Shenzhen"))
+
+    def test_short_list_expands_by_default_and_strict_opts_out(self):
+        (self.workspace / self.item / "metadata.json").write_text(
+            json.dumps({"aspect_ratios": ["4:5"], "aspect_ratio_keywords": ["portrait"]}), encoding="utf-8")
+        base = ("--directory", ".", "--type", "Poster", "--aspect-ratio", "4:5", "--limit", "1", "--no-previews")
+        cli = self.cli("search", "cityscape", *base, "--broader", "coast", "--broader", "Shenzhen")
+        args = {"query": "cityscape", "template_type": "Poster", "aspect_ratio": "4:5", "limit": 1}
+        result = self.cli("tool", "--directory", ".", request={
+            "name": "designx_search", "arguments": {**args, "broader_queries": ["coast", "Shenzhen"]}})
+        self.assertEqual(cli, result)
+        row, = result["results"]
+        self.assertEqual(row["matched_query"], "Shenzhen")
+        self.assertEqual(row["relaxed_filters"], ["query"])
+        self.assertEqual(row["aspect_ratios"], ["4:5"])
+        excluded = self.tools.designx_search(**args, broader_queries=["Shenzhen"], shown_ids=[self.item])
+        self.assertEqual(excluded["results"], [])
+        strict = self.cli("search", "cityscape", *base, "--strict")
+        self.assertEqual(strict, self.tools.designx_search(**args, strict=True))
+        self.assertEqual(strict["results"], [])
+        exact = self.tools.designx_search("Shenzhen", limit=1, broader_queries=["travel"])
+        self.assertFalse(exact["results"][0].get("relaxed_filters"))
+        wider = self.tools.designx_search("Shenzhen", aspect_ratio="9:16")
+        self.assertIn("aspect_ratio", wider["results"][0]["relaxed_filters"])
+        self.assertEqual(wider["results"][0]["aspect_ratios"], ["4:5"])
+        self.assertEqual(self.tools.designx_search("Shenzhen", aspect_ratio="9:16", strict=True)["results"], [])
+
+    def test_search_arguments_remain_literal_and_previews_are_cli_only(self):
+        phrases = ["--no-previews", "深圳 市场", "fête", "海" * 1024, "--exclude=x"]
+        fallback = ["--strict", "sea coast", "城" * 1024]
+        response = subprocess.CompletedProcess([], 0, b'{"results":[]}')
+        with patch("host_tools.subprocess.run", return_value=response) as run:
+            self.tools.designx_search("--limit=3", variants=phrases, template_type="--scenario=test",
+                                      shown_ids=[self.item], aspect_ratio="4:5", broader_queries=fallback)
+            cmd = run.call_args.args[0]
+            self.assertEqual([value for value in cmd if value.startswith("--variant=")],
+                             ["--variant=" + phrase for phrase in phrases])
+            self.assertEqual([value for value in cmd if value.startswith("--broader=")],
+                             ["--broader=" + phrase for phrase in fallback])
+            self.assertNotIn("--strict", cmd)
+            for value in ("--query=--limit=3", "--type=--scenario=test", "--aspect-ratio=4:5",
+                          "--exclude-stdin", "--no-previews", "--adaptive"):
+                self.assertIn(value, cmd)
+            self.assertEqual(json.loads(run.call_args.kwargs["input"]), [self.item])
+            self.tools.search("Shenzhen", 1, previews=True, variants=phrases, template_type="x" * 128)
+            self.assertNotIn("--no-previews", run.call_args.args[0])
+            self.assertIn("--type=" + "x" * 128, run.call_args.args[0])
+            self.assertIn("--adaptive", run.call_args.args[0])
+            self.tools.designx_search("Shenzhen", strict=True)
+            self.assertNotIn("--adaptive", run.call_args.args[0])
+            self.assertNotIn("--strict", run.call_args.args[0])
+
+    def test_invalid_variants_and_template_types(self):
+        invalid = {
+            "variants": ("深圳", 1, {}, ["term"] * 6, [None], [5], [""], ["\u3000"], ["a\0b"], ["x" * 1025]),
+            "broader_queries": ("coast", 1, {}, [], ["term"] * 4, [None], [5], [""], ["\u3000"],
+                                ["a\0b"], ["x" * 1025]),
+            "strict": (0, 1, None, "false", [], {}),
+            "template_type": (["Poster"], True, 3, "", "   ", "\0", "x" * 129),
+        }
+        with patch("host_tools.subprocess.run") as run:
+            for name, values in invalid.items():
+                for value in values:
+                    with self.subTest(name=name, value=value), self.assertRaisesRegex(ValueError, name):
+                        self.tools.call({"name": "designx_search", "arguments": {"query": "test", name: value}})
+            with self.assertRaisesRegex(ValueError, "strict.*broader_queries"):
+                self.tools.designx_search("cityscape", strict=True, broader_queries=["Shenzhen"])
+            run.assert_not_called()
+        conflict = self.cli("search", "topic", "--directory", ".", "--broader", "coast", "--strict", expected=1)
+        self.assertIn("--strict", conflict["error"])
+        extra = ["--broader", "theme"] * 4
+        self.assertIn("broader_queries", self.cli("search", "topic", "--directory", ".", *extra, expected=1)["error"])
+        extra = ["--variant", "theme"] * 6
+        self.assertIn("variants", self.cli("search", "topic", "--directory", ".", *extra, expected=1)["error"])
+        self.assertIn("--type", self.cli("search", "topic", "--directory", ".", "--type", "Poster",
+                                        "--type", "Menu", expected=1)["error"])
+
     def test_schemas_and_all_workflows(self):
         schemas = self.cli("tools")["tools"]
         self.assertEqual({s["name"] for s in schemas}, set(self.tools.methods))
         self.assertTrue(all(not s["inputSchema"]["additionalProperties"] for s in schemas))
+        search = next(s for s in schemas if s["name"] == "designx_search")
+        self.assertIn("English", search["description"])
+        self.assertIn("relaxed_filters", search["description"])
+        self.assertEqual(search["inputSchema"]["required"], ["query"])
+        properties = search["inputSchema"]["properties"]
+        self.assertEqual(properties["variants"], {"type": "array", "maxItems": 5,
+                                                  "items": {"type": "string", "minLength": 1, "maxLength": 1024}})
+        self.assertEqual(properties["template_type"], {"type": "string", "minLength": 1, "maxLength": 128})
+        self.assertEqual(properties["strict"], {"type": "boolean", "default": False})
+        self.assertEqual(properties["broader_queries"], {"type": "array", "minItems": 1, "maxItems": 3,
+                                                         "items": properties["variants"]["items"]})
         skills = self.cli("doctor", "--directory", ".")["skills"]
-        self.assertTrue({"designx", "designx-update", "ms-clone", "clone", "imagegen", "aixio-fallback"} <= set(skills))
+        self.assertTrue({"designx", "designx-update", "ms-clone", "clone", "imagegen", "aixio-fallback", "code2video"} <= set(skills))
+        video = self.cli("tool", request={"name": "designx_skill", "arguments": {"name": "code2video"}})
+        self.assertEqual(video["path"], "code2video/SKILL.md")
+        self.assertEqual(video["markdown"], (ROOT / video["path"]).read_text(encoding="utf-8"))
         self.assertEqual(set(skills), set(skill_index()))
         for name in skills:
             self.assertTrue(self.tools.designx_skill(name)["markdown"].startswith("---"))
+
+    def test_layer_splitting_messages(self):
+        workflow = self.cli("tool", request={"name": "designx_skill"})
+        messages = workflow["layer_splitting"]["zh"]
+        self.assertEqual(messages["option_1"], messages["option_1_basic"] + "可使用账户中的免费体验额度。")
+        self.assertNotIn("免费", messages["option_1_basic"])
+        self.assertNotIn("积分", messages["option_1"])
+        self.assertEqual(messages["confirm_total"].format(credits=20), "本次共需 20 积分，确认开始吗？")
+        for count, expected in [(1, "1–2"), (4, "4–8"), (12, "12–24")]:
+            estimate = messages["estimate"].format(count=count, upper=2 * count)
+            self.assertEqual(estimate, f"Aixio 拆层预计需要 {expected} 分钟（共 {count} 张图）。")
+        self.assertEqual(messages["elapsed"].format(elapsed="46 秒"), "已用时 46 秒")
+        self.assertIn("32 秒", messages["waiting"].format(wait="32 秒"))
+        delayed = messages["delayed"].format(status="仍在排队", next_check="30 秒后再查")
+        self.assertIn("仍在排队", delayed)
+        self.assertIn("30 秒后再查", delayed)
+        self.assertIn("尚未提交", messages["import_blocked"])
+        verified = messages["verified"].format(pages=1, text_boxes=17, pictures=12)
+        self.assertIn("17 个可编辑文本框和 12 张独立图片", verified)
+        for key in ("estimate", "elapsed", "waiting", "delayed", "import_blocked", "verified"):
+            self.assertIn(f"zh.{key}", workflow["markdown"])
+            self.assertNotIn("1/1", messages[key])
+        self.assertNotIn("layer_splitting", self.tools.designx_skill("imagegen"))
 
     def test_rejects_untrusted_arguments(self):
         for bad in [
@@ -184,14 +316,29 @@ class LocalTools(unittest.TestCase):
                 async with ClientSession(reader, writer) as session:
                     handshake = await session.initialize()
                     self.assertEqual(handshake.serverInfo.name, "DesignX")
-                    names = {tool.name for tool in (await session.list_tools()).tools}
-                    self.assertEqual(names, set(self.tools.methods))
-                    for name, args in (("designx_info", {}), ("designx_skill", {"name": "designx-update"}),
+                    tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+                    self.assertEqual(set(tools), set(self.tools.methods))
+                    schema = tools["designx_search"].inputSchema
+                    self.assertEqual(schema["required"], ["query"])
+                    self.assertTrue({"variants", "template_type"} <= schema["properties"].keys())
+                    self.assertEqual(schema["properties"]["strict"], {"type": "boolean", "default": False})
+                    self.assertEqual(schema["properties"]["broader_queries"]["maxItems"], 3)
+                    for name, args in (("designx_info", {}), ("designx_skill", {}),
+                                       ("designx_skill", {"name": "designx-update"}),
+                                       ("designx_skill", {"name": "code2video"}),
                                        ("designx_search", {"query": "Shenzhen"}),
+                                       ("designx_search", {"query": "cityscape", "strict": True}),
+                                       ("designx_search", {"query": "cityscape", "broader_queries": ["Shenzhen"]}),
+                                       ("designx_search", {"query": "cityscape", "variants": ["街並み", "Shenzhen"],
+                                                           "template_type": "Poster"}),
                                        ("designx_template", {"skill_path": self.item})):
                         result = await session.call_tool(name, arguments=args)
                         self.assertFalse(result.isError, result.content)
                         self.assertEqual(json.loads(result.content[0].text), self.tools.methods[name](**args))
+                    for bad in ({"variants": ["Shenzhen"] * 6}, {"broader_queries": [" "]},
+                                {"strict": True, "broader_queries": ["Shenzhen"]}, {"strict": "false"}):
+                        invalid = await session.call_tool("designx_search", arguments={"query": "cityscape", **bad})
+                        self.assertTrue(invalid.isError, bad)
 
         asyncio.run(asyncio.wait_for(communicate(), timeout=60))
 

@@ -5,10 +5,9 @@ from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
-import stat
 import sys
 
-from review_updates import ACCOUNT, SHA, open_for_append
+from review_updates import ACCOUNT, SHA, SCHEMA as UPDATE_SCHEMA, open_for_append
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from clone.clone_records import catalog_paths
@@ -90,12 +89,19 @@ def table_exists(database, name):
     ).fetchone() is not None
 
 
+def initialize_ledger(path):
+    # Only the explicit init command may treat a missing read source as a new ledger.
+    with closing(open_for_append(path, exclusive=True)) as database, database:
+        database.execute('BEGIN IMMEDIATE')
+        database.execute(SCHEMA)
+        for statement in UPDATE_SCHEMA:
+            database.execute(statement)
+    return {'initialized': True}
+
+
 def read_history(path, reviewer):
-    try:
-        mode = path.lstat().st_mode
-    except FileNotFoundError:
-        return [], set()
-    require(stat.S_ISREG(mode), 'Use a regular SQLite working copy for the private review database.')
+    require(not path.is_symlink() and path.is_file(),
+            'Use an existing SQLite working copy of the private review database.')
     with closing(sqlite3.connect(sqlite_read_uri(path), uri=True)) as database:
         database.row_factory = sqlite3.Row
         database.execute('BEGIN')
@@ -128,6 +134,9 @@ def record_decisions(path, reviewer, entries):
                 added += 1
             elif saved['decision'] != entry['decision']:
                 raise ValueError(f'Conflicting review decision for {entry["item_id"]}.')
+            elif saved['reason'] != entry['reason']:
+                raise ValueError(f'Conflicting review reason for {entry["item_id"]}. '
+                                 'Confirmed decisions and reasons are read-only. Recheck the saved review.')
             recorded.append(dict(saved))
     return {'added': added, 'decisions': recorded}
 
@@ -152,6 +161,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--database', type=Path, required=True, help='Private review-decisions.sqlite3 working copy')
     commands = parser.add_subparsers(dest='action', required=True)
+    commands.add_parser('init', help='Initialize a confirmed new ledger at an unused path')
     listing = commands.add_parser('list', help='Read previous decisions by reviewer')
     record = commands.add_parser('record', help='Save explicit review decisions')
     shortlist = commands.add_parser('filter', help='Find candidates absent from main and the private ledger')
@@ -163,8 +173,11 @@ def main():
     args = parser.parse_args()
 
     try:
-        require(matches(args.reviewer, ACCOUNT), 'Use the authenticated maintainer account as reviewer.')
-        if args.action == 'record':
+        if args.action != 'init':
+            require(matches(args.reviewer, ACCOUNT), 'Use the authenticated maintainer account as reviewer.')
+        if args.action == 'init':
+            result = initialize_ledger(args.database)
+        elif args.action == 'record':
             entries = json.loads(args.entries.read_text(encoding='utf-8'))
             result = record_decisions(args.database, args.reviewer, entries)
         elif args.action == 'filter':

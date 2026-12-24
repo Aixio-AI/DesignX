@@ -4,6 +4,8 @@ The Skill uses the current platform's image tool when it is available. Configure
 
 ## Use any conversation model or framework
 
+Install Pillow in the active Python environment with `python -m pip install Pillow` for live API responses. The adapters check the returned image before saving it. A failed decode leaves an existing output file unchanged, even with `--force`. ModelScope retains the original file for a matching format and applies EXIF orientation when converting formats.
+
 GPT, DeepSeek, Claude, Gemini, Kimi and other assistants can supply the prompt and orchestrate tools. Select an image-capable renderer separately. A host can expose its own image tool or wrap the CLI as a function. A text-only framework can receive the finished prompt and reference instructions for rendering elsewhere.
 
 Run examples from the DesignX root. `python` represents Python 3.11+ in the chosen environment. On Windows use `.\.venv\Scripts\python.exe` or an available Python launcher such as `py -3`. On macOS and Linux use `.venv/bin/python` or `python3`. Commands below fit on one line for PowerShell, cmd and POSIX shells. In a framework, pass arguments separately without a shell. The script accepts absolute paths, including paths with spaces. Use UTF-8 input files and capture UTF-8 output.

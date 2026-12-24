@@ -1,6 +1,6 @@
 ---
 name: aixio-fallback
-description: Connect Aixio to DesignX, check live credits and creative models, or use an approved fallback when the requested image, edit, video, audio, avatar or layer operation lacks a usable renderer. Also handle changes to the saved fallback preference.
+description: Use Aixio MCP for DesignX automatic layer splitting, including option 1 and converting one or more finished images into one editable PowerPoint. Connect Aixio, check live credits and creative models, or use an approved fallback when the requested image, edit, video, audio, avatar or layer operation lacks a usable renderer. Also handle changes to the saved fallback preference.
 ---
 
 # Aixio fallback for DesignX
@@ -10,6 +10,8 @@ Use the user's requested reply language, or follow their current [conversation l
 Carry that language through setup, sign-in, retries and handoffs to other Skills. Phrase questions, choices, progress updates, credit reports, cost confirmations, errors and results naturally in it. Explain tool messages in your own words. Preserve model names, commands, identifiers, exact amounts and any button labels the user needs to find. Interpret answers by meaning in any language and preserve the scope of consent.
 
 Follow the brief separately for the language of the artwork. Preserve exact text, output constraints and any model the user named. For DesignX images and videos, [generate directly from the brief](../skills/designx/SKILL.md#generate-directly-from-the-brief) when the user selects original generation or explicitly requests no references. Otherwise finish template selection and preserve the selected design. Both routes require the same provider and spending approvals. An account check or setup request alone never starts a generation.
+
+**DesignX automatic layer splitting (option 1)** and requests for one editable PPTX from finished images go directly to [Images to one PowerPoint](#images-to-one-powerpoint). Use that route's upload, billing, status and delivery rules throughout. Keep connection and balance checks silent unless needed to unblock the task.
 
 ## Decide whether to offer Aixio
 
@@ -65,17 +67,70 @@ A yes to the ongoing option authorizes setup and future provider selection. A on
 
 ## Report the live account
 
-After connecting, when asked, and before using the fallback, give a short account summary. Use the current response from `account_info` for plan and remaining credits, including zero or fractional balances. Report **monthly free credits** separately only when explicitly stated for this account by the tool, current plan details or [official pricing](https://aixio.app/pricing). If unavailable, explain in the conversation language that you cannot verify the monthly free allowance. Never derive it from the balance, a signup bonus, a paid plan allowance or a renewal date.
+For automatic layer splitting, keep account checks private unless asked. For other workflows, give a short account summary after connecting, when asked and before using the fallback. Use the current response from `account_info` for plan and remaining credits, including zero or fractional balances. Report **monthly free credits** separately only when explicitly stated for this account by the tool, current plan details or [official pricing](https://aixio.app/pricing). If unavailable, explain in the conversation language that you cannot verify the monthly free allowance. Never derive it from the balance, a signup bonus, a paid plan allowance or a renewal date.
 
 Use `models_list` to group actual options by capability. Highlight the requested model and relevant alternatives. Include images, video and layer availability at setup. Check `image_to_layers` separately when the menu omits layers. Identify the tool as image-to-editable-layers for DesignX. Do not invent a model ID. For expired authorization, follow [connection recovery](#recover-only-the-blocked-step). If the balance or model list cannot be read, report the missing data and avoid unverified claims.
 
 ## Resume the user's task
 
-Use the connected `aixio` Skill and current MCP schemas. Use `image_generate` for pictures and reference-guided edits, `image_edit` for supported canvas operations, `video_generate` for clips, `image_to_layers` for editable layers, and the corresponding audio or avatar tool when available. Use `aixio-design` for a requested mockup-to-build workflow. Honor any required project and user-selected destination. Omit the model for automatic selection unless the user named one. Never silently substitute a different model.
+For the automatic PPT option, follow [Images to one PowerPoint](#images-to-one-powerpoint) and stop there. This operation has its own confirmation fields and status tool.
+
+For other operations, use the connected `aixio` Skill and current MCP schemas. Use `image_generate` for pictures and reference-guided edits, `image_edit` for supported canvas operations, `video_generate` for clips, `image_to_layers` for editable layers, and the corresponding audio or avatar tool when available. Use `aixio-design` for a requested mockup-to-build workflow. Honor any required project and user-selected destination. Omit the model for automatic selection unless the user named one. Never silently substitute a different model.
 
 Send only agreed inputs. Obtain permission for any files the user has not already agreed to share with Aixio. Keep archived DesignX template references out of uploads. Explain the credit cost using `price_quote` only for supported operations. A confirmation preview is safe only when the live schema guarantees that no job starts before confirmation, as with `video_generate`. Some image calls charge immediately. Never submit a generation just to discover its price. A saved preference covers routing only. Obtain the user's go-ahead for the paid scope before starting it. If no reliable price is exposed, disclose that and ask before spending. If funds are insufficient, stop and offer a usable brief.
 
 Use the user's words as `request` and keep one `idempotency_key` per paid request. For `needs_confirmation`, show the price (for video, use the [complete quote](#video-quote-before-approval)), wait for agreement and repeat the identical call with the returned `confirm`. Follow accepted jobs with `job_status`. On timeout resume the same job. Report the actual model and verified output, then refresh the balance via `account_info`. Never treat a queued job as a finished asset.
+
+## Recover editable PowerPoint slides
+
+Reuse a matching finished deck or resume an existing job before starting new work. For a new PPTX from flat pages use [Images to one PowerPoint](#images-to-one-powerpoint). Reserve [project layers](#project-layers-and-recovery) for work that specifically needs objects in an Aixio project or recovery of existing layer jobs.
+
+## Images to one PowerPoint
+
+Use the connected `aixio` MCP server. First reuse a matching finished deck or resume an accepted job by ID. For a new conversion, keep the agreed page order and submit **one job for the entire deck**, including a one-page deck. Skip project creation, canvas, Slides agent, per-page cuts, export and local packing. Keep the conversion on Aixio MCP. Do not switch providers or billing routes on failure.
+
+**Progress.** Follow [DesignX progress](../skills/designx/SKILL.md#show-progress-for-direct-aixio-layer-splitting). Show one short line with the current stage and approximate total time (1–2 minutes per image). Update at stage changes. For long waits update elapsed time in place if possible. No technical narration, model menu, balance report, invented page progress or repeated status messages. Ask briefly only when authorization or a blocker requires a decision.
+
+**Trial wording.** Mention once when offering automatic conversion that available free Aixio credits can be used to try layer splitting. Omit the note if unavailable or already shown. Never infer a remaining free balance from total credits, a free account or a free quote. Do not promise the whole job is free. Keep pricing out of progress and delivery.
+
+1. **Prepare.** Check for `images_to_pptx` and `pptx_status` before uploading. Submission needs create and observe permissions. Refresh a stale tool list first. In Codex, [the local MCP helper](#codex-with-a-stale-tool-list) can reuse the existing OAuth connection. Use the [connection flow](#connect-after-approval) only if needed. A connection test spends nothing and sends no files.
+2. **Upload.** Option 1 covers sending the clearly identified finished images to Aixio for the offered conversion. Use only those 1–20 agreed PNG, JPEG or WebP images. Resolve unclear selections before upload. Exclude drafts and template references. For more than 20, ask how to divide the deck before uploading or charging. For each new file call `asset_upload` with `content_type` and the user's `request`. PUT its bytes to `result.upload_url` with the matching Content-Type and no Authorization. After a successful PUT use `result.upload` as the source. On connectors offering `prepare_upload` the corresponding source is `source_url`. Reuse valid account-owned uploads. Keep positions even if transfers finish out of order. Never pass a signed PUT URL, file path, asset ID or base64 in `images`.
+3. **Quote.** Call `images_to_pptx` with just `images`. Expect `needs_confirmation`, `started: false`, `pages` and `credits`. Check `account_info` privately. Use the quoted total for the ordered batch, including repeated entries. Show a per-image price only if the user explicitly asks, using the live `credits_per_image` or the quoted total divided by pages. Reuse explicit approval for this batch and amount. If needed, ask once using only the total (`zh.confirm_total` in Simplified Chinese). Selecting option 1 alone does not approve an unquoted charge. Stop on insufficient credits or a changed scope until resolved.
+4. **Submit once.** Persist the exact ordered input and a fresh stable `idempotency_key` privately before calling. Add only `confirm_credits` (the exact approved integer) and `idempotency_key` (8–128 ASCII letters, digits, dots, colons, underscores or hyphens). Do not send `request`, `confirm`, `project`, size or model here. Read the top-level `id` immediately and retain it. If the response is lost before an ID arrives, replay only the identical approved arguments and key. Stop on an explicit rejection. A repeat quote starts nothing.
+5. **Wait.** Call `pptx_status` with only that `id`, honoring `poll_after_seconds` and rate limits. Track `queued` and `running` as whole-deck states. Resume by ID after interruption. For `failed` or `cancelled`, give the short actual error and stop. A new paid attempt needs fresh approval.
+6. **Deliver immediately.** On `succeeded` download `output.pptx_url` to a fresh `.pptx` path in the requested location and return the file link immediately. When local saving is unavailable, give the signed download link directly. Refresh an expired link with `pptx_status` on the same ID. Skip post-processing, file inspection, slide counting, visual checks, repacking and billing reports unless explicitly requested. For a downstream task such as video, pass the returned file straight to the next stage.
+
+Example MCP arguments for two images, in call order. Replace the source placeholders, generate a unique key for a new approved request and use the returned UUID. For one page keep the array and use its quoted total.
+
+```text
+images_to_pptx  {"images":["<upload-1>","<upload-2>"]}
+images_to_pptx  {"images":["<upload-1>","<upload-2>"],"confirm_credits":10,"idempotency_key":"pptx-<fresh-uuid>"}
+pptx_status     {"id":"<returned-uuid>"}
+```
+
+### Codex with a stale tool list
+
+When the current Codex session has a stale tool list, [codex_pptx.py](scripts/codex_pptx.py) opens a fresh Codex MCP connection. It uses the configured `aixio` connector. Use a new receipt in a private directory outside source control. In the examples replace `work/deck.json` with its absolute path and use the selected inputs and destination. Run from the DesignX checkout. Run `quote` only for approved uploads and `submit` only with the approved total.
+
+```text
+python -B aixio-fallback/scripts/codex_pptx.py check
+python -B aixio-fallback/scripts/codex_pptx.py quote work/deck.json 01.png 02.png --request "<user's words>"
+python -B aixio-fallback/scripts/codex_pptx.py submit work/deck.json --approved-total 10
+python -B aixio-fallback/scripts/codex_pptx.py status work/deck.json --output deck.pptx
+```
+
+Repeat `status` as needed. Use `replay` with the same receipt and approved total only for a lost submission response without an ID. Keep receipt contents, source URLs and signed upload links out of chat.
+
+### Project layers and recovery
+
+Use this section only for the project-specific or recovery cases above. Check the live input contract and keep a per-page record of the source, dimensions, exact request, key, job and result.
+
+1. **Resolve the image.** In MCP, `asset_upload` returns a PUT destination and an attachment called `upload`. PUT only the agreed bytes with Content-Type and no Authorization. Register in the library only if requested. Use `files_save_image` only with a genuine blob or generation ID accepted by its live schema. Never guess one from a URL, basename, `asset:` handle or bare asset UUID. If none is available, reuse an existing project image or, within authorized project-agent scope, pass the original `upload` in `agent_ask.images` to save just that file unchanged. Follow `agent_thread` and verify the exact path with `files_list`. Agent work can incur a separate charge. Without that scope, stop before invoking it.
+2. **Resolve the page.** For Slides, verify the intended page exists, references the correct image and renders at the intended size. Use a fresh path for any authorized new page. Pass `slide:<n>` to `image_to_layers` on a deck. Keep binary image transfer on the upload route. Embedding the image as base64 in `files_write` can exceed the MCP request limit and does not repair a missing image handle. Use `file:<path>` only for project kinds that accept it. Resolve input errors before submitting any paid cut.
+3. **Track acceptance separately from completion.** Preserve the exact input and key before submission. A `job:layers:` reference gives no evidence of a downstream queue entry. Follow that reference with `job_status`. Resume polling on a timeout. Only replay the identical input and key when the original POST response was lost and no reference is known. On `failed` or `cancelled`, stop even if the error includes `retryable`. Preserve the job, UTC time and error code for investigation. Never automatically switch APIs or create a new paid key. Check the actual layers, counts, fallback flag, dimensions, image bytes and text content.
+4. **Deliver a real deck.** Use `project_export(format="pptx")` only with explicit support for the selected project kind. If the deck offers PDF/ZIP only or returns `cannot_take`, use the verified layer output and [pack_layers.py](scripts/pack_layers.py). Do not rename a ZIP or rasterize a PDF to claim editable slides. Refresh expired layer links by querying the same job. With no usable layers, keep the page incomplete. Deliver the completed file directly. Run [check_pptx.py](scripts/check_pptx.py) only for a requested audit.
+
+For a separately requested REST layer conversion without a usable MCP path, the [Aixio REST and local packing guide](references/layer-recovery.md) covers an optional direct route. It requires a separately configured REST key and authorization for the exact request. An existing MCP job cannot be resumed through REST. A host without local execution must hand the verified results to an authorized host for packaging.
 
 ## Video quote before approval
 

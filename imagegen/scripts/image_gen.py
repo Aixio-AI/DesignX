@@ -23,9 +23,9 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 from io import BytesIO
 
 if __package__:
-    from .image_output import save_image, utf8_console
+    from .image_output import decode_image, require_image_decoder, save_image, utf8_console
 else:
-    from image_output import save_image, utf8_console
+    from image_output import decode_image, require_image_decoder, save_image, utf8_console
 
 DEFAULT_MODEL = "gpt-image-2"
 DEFAULT_SIZE = "auto"
@@ -107,6 +107,15 @@ def _normalize_output_format(fmt: Optional[str]) -> str:
     if fmt not in {"png", "jpeg", "jpg", "webp"}:
         _die("output-format must be png, jpeg, jpg, or webp.")
     return "jpeg" if fmt == "jpg" else fmt
+
+
+def _prepare_output_format(payload: Dict[str, Any]) -> str:
+    fmt = _normalize_output_format(payload.get("output_format"))
+    _validate_transparency(payload.get("background"), fmt)
+    payload["output_format"] = fmt
+    if fmt == "png":
+        payload.pop("output_compression", None)
+    return fmt
 
 
 def _parse_size(size: str) -> Optional[Tuple[int, int]]:
@@ -203,8 +212,8 @@ def _validate_model_specific_options(
 def _validate_generate_payload(payload: Dict[str, Any]) -> None:
     model = str(payload.get("model", DEFAULT_MODEL))
     _validate_model(model)
-    n = int(payload.get("n", 1))
-    if n < 1 or n > 10:
+    n = payload.get("n", 1)
+    if type(n) is not int or not 1 <= n <= 10:
         _die("n must be between 1 and 10")
     size = str(payload.get("size", DEFAULT_SIZE))
     quality = str(payload.get("quality", DEFAULT_QUALITY))
@@ -214,7 +223,7 @@ def _validate_generate_payload(payload: Dict[str, Any]) -> None:
     _validate_background(background)
     _validate_model_specific_options(model=model, background=background)
     oc = payload.get("output_compression")
-    if oc is not None and not (0 <= int(oc) <= 100):
+    if oc is not None and (type(oc) is not int or not 0 <= oc <= 100):
         _die("output_compression must be between 0 and 100")
 
 
@@ -311,17 +320,6 @@ def _print_request(payload: dict) -> None:
     print(json.dumps(payload, indent=2, sort_keys=True))
 
 
-def _decode_and_write(images: List[str], outputs: List[Path], force: bool) -> None:
-    for idx, image_b64 in enumerate(images):
-        if idx >= len(outputs):
-            break
-        out_path = outputs[idx]
-        if out_path.exists() and not force:
-            _die(f"Output already exists: {out_path} (use --force to overwrite)")
-        save_image(base64.b64decode(image_b64), out_path, force)
-        print(f"Wrote {out_path}")
-
-
 def _derive_downscale_path(path: Path, suffix: str) -> Path:
     if suffix and not suffix.startswith("-") and not suffix.startswith("_"):
         suffix = "-" + suffix
@@ -332,15 +330,15 @@ def _downscale_image_bytes(
     image_bytes: bytes, *, max_dim: int, output_format: str
 ) -> bytes:
     try:
-        from PIL import Image
+        from PIL import Image, ImageOps
     except Exception:
         _die(f"Downscaling requires Pillow. {_dependency_hint('pillow')}")
 
     if max_dim < 1:
         _die("--downscale-max-dim must be >= 1")
 
-    with Image.open(BytesIO(image_bytes)) as img:
-        img.load()
+    with Image.open(BytesIO(image_bytes)) as source:
+        img = ImageOps.exif_transpose(source)
         w, h = img.size
         scale = min(1.0, float(max_dim) / float(max(w, h)))
         target = (max(1, int(round(w * scale))), max(1, int(round(h * scale))))
@@ -379,13 +377,17 @@ def _decode_write_and_downscale(
     downscale_suffix: str,
     output_format: str,
 ) -> None:
-    for idx, image_b64 in enumerate(images):
-        if idx >= len(outputs):
-            break
-        out_path = outputs[idx]
+    if len(images) != len(outputs):
+        raise ValueError(f"Expected {len(outputs)} images, received {len(images)}.")
+    for image_b64, out_path in zip(images, outputs):
         if out_path.exists() and not force:
             _die(f"Output already exists: {out_path} (use --force to overwrite)")
-        raw = base64.b64decode(image_b64)
+        if not image_b64:
+            raise ValueError("The API returned empty image data.")
+        raw = base64.b64decode(image_b64, validate=True)
+        with decode_image(raw) as decoded:
+            if decoded.format != output_format.upper():
+                raise ValueError(f"Expected {output_format} image, received {decoded.format}.")
         save_image(raw, out_path, force)
         print(f"Wrote {out_path}")
 
@@ -465,7 +467,9 @@ def _read_jobs_jsonl(path: str) -> List[Dict[str, Any]]:
                 item = json.loads(line)
             else:
                 item = line
-            jobs.append(_normalize_job(item, idx=line_no))
+            job = _normalize_job(item, idx=line_no)
+            job["_line"] = line_no
+            jobs.append(job)
         except json.JSONDecodeError as exc:
             _die(f"Invalid JSON on line {line_no}: {exc}")
     if not jobs:
@@ -591,41 +595,33 @@ async def _run_generate_batch(args: argparse.Namespace) -> int:
         "moderation": args.moderation,
     }
 
-    if args.dry_run:
-        for i, job in enumerate(jobs, start=1):
-            prompt = str(job["prompt"]).strip()
+    # Preflight the entire batch before any paid request. Dry runs and live
+    # submissions use exactly the same resolved payloads and output paths.
+    prepared = []
+    for i, job in enumerate(jobs, start=1):
+        prompt = str(job["prompt"]).strip()
+        line = job.get("_line", i)
+        try:
             fields = _merge_non_null(base_fields, job.get("fields", {}))
-            # Allow flat job keys as well (use_case, scene, etc.)
-            fields = _merge_non_null(
-                fields, {k: job.get(k) for k in base_fields.keys()}
-            )
-            augmented = _augment_prompt_fields(args.augment, prompt, fields)
-
-            job_payload = dict(base_payload)
-            job_payload["prompt"] = augmented
-            job_payload = _merge_non_null(
-                job_payload, {k: job.get(k) for k in base_payload.keys()}
-            )
-            job_payload = {k: v for k, v in job_payload.items() if v is not None}
-
-            _validate_generate_payload(job_payload)
-            effective_output_format = _normalize_output_format(
-                job_payload.get("output_format")
-            )
-            _validate_transparency(
-                job_payload.get("background"), effective_output_format
-            )
-            job_payload["output_format"] = effective_output_format
-
-            n = int(job_payload.get("n", 1))
+            fields = _merge_non_null(fields, {k: job.get(k) for k in base_fields})
+            payload = _merge_non_null(base_payload, {k: job.get(k) for k in base_payload})
+            payload = {k: v for k, v in payload.items() if v is not None}
+            payload["prompt"] = _augment_prompt_fields(args.augment, prompt, fields)
+            fmt = _prepare_output_format(payload)
+            _validate_generate_payload(payload)
             outputs = _job_output_paths(
-                out_dir=out_dir,
-                output_format=effective_output_format,
-                idx=i,
-                prompt=prompt,
-                n=n,
-                explicit_out=job.get("out"),
+                out_dir=out_dir, output_format=fmt, idx=i, prompt=prompt,
+                n=payload["n"], explicit_out=job.get("out"),
             )
+        except SystemExit:
+            print(f"Invalid job {i} on line {line} of {args.input}.", file=sys.stderr)
+            raise
+        except (TypeError, ValueError, AttributeError) as exc:
+            _die(f"Invalid job {i} on line {line} of {args.input}: {exc}")
+        prepared.append((payload, outputs))
+
+    if args.dry_run:
+        for i, (job_payload, outputs) in enumerate(prepared, start=1):
             downscaled = None
             if args.downscale_max_dim is not None:
                 downscaled = [
@@ -648,33 +644,9 @@ async def _run_generate_batch(args: argparse.Namespace) -> int:
 
     any_failed = False
 
-    async def run_job(i: int, job: Dict[str, Any]) -> Tuple[int, Optional[str]]:
+    async def run_job(i: int, payload: Dict[str, Any], outputs: List[Path]) -> Tuple[int, Optional[str]]:
         nonlocal any_failed
-        prompt = str(job["prompt"]).strip()
         job_label = f"[job {i}/{len(jobs)}]"
-
-        fields = _merge_non_null(base_fields, job.get("fields", {}))
-        fields = _merge_non_null(fields, {k: job.get(k) for k in base_fields.keys()})
-        augmented = _augment_prompt_fields(args.augment, prompt, fields)
-
-        payload = dict(base_payload)
-        payload["prompt"] = augmented
-        payload = _merge_non_null(payload, {k: job.get(k) for k in base_payload.keys()})
-        payload = {k: v for k, v in payload.items() if v is not None}
-
-        n = int(payload.get("n", 1))
-        _validate_generate_payload(payload)
-        effective_output_format = _normalize_output_format(payload.get("output_format"))
-        _validate_transparency(payload.get("background"), effective_output_format)
-        payload["output_format"] = effective_output_format
-        outputs = _job_output_paths(
-            out_dir=out_dir,
-            output_format=effective_output_format,
-            idx=i,
-            prompt=prompt,
-            n=n,
-            explicit_out=job.get("out"),
-        )
         try:
             async with sem:
                 print(f"{job_label} starting", file=sys.stderr)
@@ -694,7 +666,7 @@ async def _run_generate_batch(args: argparse.Namespace) -> int:
                 force=args.force,
                 downscale_max_dim=args.downscale_max_dim,
                 downscale_suffix=args.downscale_suffix,
-                output_format=effective_output_format,
+                output_format=payload["output_format"],
             )
             return i, None
         except Exception as exc:
@@ -705,7 +677,8 @@ async def _run_generate_batch(args: argparse.Namespace) -> int:
             return i, str(exc)
 
     tasks = [
-        asyncio.create_task(run_job(i, job)) for i, job in enumerate(jobs, start=1)
+        asyncio.create_task(run_job(i, payload, outputs))
+        for i, (payload, outputs) in enumerate(prepared, start=1)
     ]
 
     try:
@@ -742,9 +715,7 @@ def _generate(args: argparse.Namespace) -> None:
     }
     payload = {k: v for k, v in payload.items() if v is not None}
 
-    output_format = _normalize_output_format(args.output_format)
-    _validate_transparency(args.background, output_format)
-    payload["output_format"] = output_format
+    output_format = _prepare_output_format(payload)
     output_paths = _build_output_paths(args.out, output_format, args.n, args.out_dir)
     downscaled = None
     if args.downscale_max_dim is not None:
@@ -812,9 +783,7 @@ def _edit(args: argparse.Namespace) -> None:
     }
     payload = {k: v for k, v in payload.items() if v is not None}
 
-    output_format = _normalize_output_format(args.output_format)
-    _validate_transparency(args.background, output_format)
-    payload["output_format"] = output_format
+    output_format = _prepare_output_format(payload)
     _validate_input_fidelity(args.input_fidelity)
     output_paths = _build_output_paths(args.out, output_format, args.n, args.out_dir)
     downscaled = None
@@ -987,16 +956,10 @@ def main() -> int:
     edit_parser.set_defaults(func=_edit)
 
     args = parser.parse_args()
-    if args.n < 1 or args.n > 10:
-        _die("--n must be between 1 and 10")
     if getattr(args, "concurrency", 1) < 1 or getattr(args, "concurrency", 1) > 25:
         _die("--concurrency must be between 1 and 25")
     if getattr(args, "max_attempts", 3) < 1 or getattr(args, "max_attempts", 3) > 10:
         _die("--max-attempts must be between 1 and 10")
-    if args.output_compression is not None and not (
-        0 <= args.output_compression <= 100
-    ):
-        _die("--output-compression must be between 0 and 100")
     if args.command == "generate-batch" and not args.out_dir:
         _die("generate-batch requires --out-dir")
     if (
@@ -1005,18 +968,28 @@ def main() -> int:
     ):
         _die("--downscale-max-dim must be >= 1")
 
-    _validate_model(args.model)
-    _validate_size(args.size, args.model)
-    _validate_quality(args.quality)
-    _validate_background(args.background)
-    _validate_model_specific_options(
-        model=args.model,
-        background=args.background,
-        input_fidelity=getattr(args, "input_fidelity", None),
-    )
+    if args.command != "generate-batch":
+        if args.n < 1 or args.n > 10:
+            _die("--n must be between 1 and 10")
+        if args.output_compression is not None and not 0 <= args.output_compression <= 100:
+            _die("--output-compression must be between 0 and 100")
+        _validate_model(args.model)
+        _validate_size(args.size, args.model)
+        _validate_quality(args.quality)
+        _validate_background(args.background)
+        _validate_model_specific_options(
+            model=args.model,
+            background=args.background,
+            input_fidelity=getattr(args, "input_fidelity", None),
+        )
     _ensure_api_key(args.dry_run)
 
-    args.func(args)
+    try:
+        if not args.dry_run:
+            require_image_decoder()
+        args.func(args)
+    except ValueError as exc:
+        _die(str(exc))
     return 0
 
 

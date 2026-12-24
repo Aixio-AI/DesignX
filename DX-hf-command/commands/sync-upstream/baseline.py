@@ -1,12 +1,14 @@
 """Recover the official snapshot integrated into a personal Dataset's root records."""
 from pathlib import Path
+import filecmp
 import re
 from tempfile import TemporaryDirectory
 
 from clone.clone_records import DEFAULT_SOURCE, OFFICIAL_RECORDS
 from pull.catalog_merge import read_snapshot
 from pull.log_merge import read_log
-from pull.pull_records import read_origin
+from pull.pull_records import get_snapshot, read_origin, repo_url
+from shard_sources import strip_item_sources
 from .merge_records import official_snapshot
 
 
@@ -29,6 +31,17 @@ def record_fingerprint(api, repo, revision):
         lfs = getattr(entry, 'lfs', None)
         ids[entry.path] = ('sha256', lfs.sha256) if lfs else ('git', entry.blob_id)
     return tuple(ids[name] for name in OFFICIAL_RECORDS) if set(ids) == set(OFFICIAL_RECORDS) else None
+
+
+def normalized_fork(personal_repo, personal_sha, official_sha):
+    """A fork of a historical release may have removed its embedded shard locations."""
+    with TemporaryDirectory(prefix='designx-fork-check-') as tmp:
+        original, fork = Path(tmp) / 'official', Path(tmp) / 'personal'
+        official_snapshot(official_sha, original)
+        if not strip_item_sources(original):
+            return False
+        get_snapshot(repo_url(personal_repo, personal_sha), fork)
+        return all(filecmp.cmp(original / name, fork / name, shallow=False) for name in OFFICIAL_RECORDS)
 
 
 def imported_base(personal_dir, official_history):
@@ -94,7 +107,8 @@ def find_base_revision(api, personal_repo, personal_head, official_head, base_re
                     raise ValueError('--base-revision disagrees with the most recent recorded upstream revision.')
                 if prefix == FORK_PREFIX:
                     mine = record_fingerprint(api, personal_repo, commit.commit_id)
-                    if mine is None or mine != record_fingerprint(api, DEFAULT_SOURCE, marker):
+                    if mine is None or (mine != record_fingerprint(api, DEFAULT_SOURCE, marker)
+                                        and not normalized_fork(personal_repo, commit.commit_id, marker)):
                         raise ValueError('The fork commit does not contain the catalog and index from its stated official revision.')
                 break
         if marker:
