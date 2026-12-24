@@ -2,7 +2,7 @@
   <img src="./DesignX-Logo.svg" alt="DesignX logo" width="128" height="128">
 </p>
 
-<h1 align="center">DesignX</h1>
+<h1 align="center"><img src="./DesignX-Wordmark.svg" alt="DesignX" width="300" height="90"></h1>
 
 <p align="center">
   <strong>Find high-quality layouts across <a href="https://huggingface.co/datasets/AIXIO/DesignX">36,306 design templates</a></strong><br>

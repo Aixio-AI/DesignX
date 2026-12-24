@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="90" viewBox="0 0 300 90" role="img" aria-labelledby="title">
+  <title id="title">DesignX</title>
+  <defs>
+    <linearGradient id="blue-gradient" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6558ff"/>
+      <stop offset="1" stop-color="#1600ef"/>
+    </linearGradient>
+    <style>
+      .word { fill: #0d0e14; }
+      @media (prefers-color-scheme: dark) { .word { fill: #f0f2f6; } }
+    </style>
+  </defs>
+  <text x="2" y="70" font-family="Arial, Helvetica, sans-serif" font-size="72" font-weight="700" letter-spacing="-3"><tspan class="word">Design</tspan><tspan fill="url(#blue-gradient)">X</tspan></text>
+</svg>
