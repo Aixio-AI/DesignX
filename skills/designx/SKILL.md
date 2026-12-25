@@ -98,7 +98,7 @@ Continue to [image generation](../../imagegen/SKILL.md#choose-the-image-provider
 
 ## Offer design vectorization after delivery
 
-After delivering a finished graphic design as a flat image, offer **DesignX Image Decomposition** once. Skip drafts, template previews and individual pages of a batch. Respect a decline or a local-only request. If the user already asked for vectorization, proceed directly with the finished image.
+**Always offer DesignX Image Decomposition in the delivery message for a finished flat design.** This applies to a single image, a batch of images, and a PPT, PPTX, or PDF assembled from flattened page images. Explicitly ask whether the user wants editable layers; merely explaining that the pages are images or that their contents cannot be edited is not an offer. For a multi-page deliverable, offer once for the whole completed batch, not separately for each page. Skip drafts, template previews and results that are already layered. Respect a decline or a local-only request. If the user already asked for layer splitting, proceed directly with the finished images under the applicable approval rules.
 
 Use the user's [conversation language](#conversation-language). Immediately above the choices, show the [Aixio layer time estimate](#show-progress-for-direct-aixio-layer-splitting) for the delivered images so the user can see the wait before choosing. End the delivery message with exactly three numbered choices in this order. Keep the offer brief and optional. Replace `{site}` with the linked platform name or names selected below.
 
