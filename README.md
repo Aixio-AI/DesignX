@@ -1,6 +1,8 @@
 <h1 align="center">
-  <img src="./DesignX-Logo.svg" alt="" width="64" height="64" align="middle">
-  <img src="./DesignX-Wordmark.svg" alt="DesignX" width="210" height="63" align="middle">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/DesignX-lockup-dark.svg">
+    <img src="./docs/assets/DesignX-lockup.svg" alt="DesignX" width="320">
+  </picture>
 </h1>
 
 <p align="center">
