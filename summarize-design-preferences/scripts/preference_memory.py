@@ -213,8 +213,8 @@ def inspected_traits(library, selected, flags):
     return {facet: [tags[k] for k in sorted(tags)] for facet, tags in sorted(values.items())}
 
 
-def check_windows_privacy(database, *, create=False):
-    """Create missing state privately on request and check both objects before using SQLite."""
+def check_windows_privacy(database, *, create=False, directory_only=False):
+    """Check or create private storage, optionally stopping before the database file."""
     if not os.environ.get("SystemRoot"):
         raise ValueError("Cannot locate the Windows system directory to check private storage")
     powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
@@ -248,6 +248,7 @@ def check_windows_privacy(database, *, create=False):
         [void][IO.Directory]::CreateDirectory($dir, $security)
     }
     Assert-PrivateStorage $dir $true
+    if (!$file) { exit 0 }
     if ($create -and ![IO.File]::Exists($file)) {
         $security = [System.Security.AccessControl.FileSecurity]::new()
         $security.SetSecurityDescriptorSddlForm("O:$($user)D:P(A;;FA;;;$user)")
@@ -265,7 +266,8 @@ def check_windows_privacy(database, *, create=False):
     """
     result = subprocess.run(
         [powershell, "-NoProfile", "-NonInteractive", "-Command", script],
-        env={**os.environ, "DX_STATE_DIR": str(database.parent), "DX_STATE_FILE": str(database),
+        env={**os.environ, "DX_STATE_DIR": str(database.parent),
+             "DX_STATE_FILE": "" if directory_only else str(database),
              "DX_STATE_CREATE": "1" if create else "0"},
         capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW,
     )
@@ -273,6 +275,19 @@ def check_windows_privacy(database, *, create=False):
         reason = {11: "reparse point", 12: "unexpected owner", 13: "empty access rules",
                   14: "shared access"}.get(result.returncode, "access control check failed")
         raise ValueError(f"Could not verify private, user-owned Windows storage at {database.parent} ({reason})")
+
+
+def init_state(database):
+    """Prepare a private directory before a client writes recommendation JSON."""
+    directory = database.parent
+    if os.name == "nt":
+        check_windows_privacy(database, create=True, directory_only=True)
+    else:
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        info = directory.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise ValueError(f"Expected a private, user-owned directory at {directory}")
+    return directory
 
 
 def check_database(path, *, for_write=False):
@@ -526,6 +541,7 @@ def main(argv=None, *, prog=None):
                         help="Private preferences file (default: DESIGNX_PREFERENCE_DB or checkout state)")
     parser.add_argument("--library", type=Path, default=DEFAULT_LIBRARY)
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("init-state", help="Create or verify the private directory without opening the database")
     for command in ("read", "record"):
         sub = commands.add_parser(command)
         for name in CONTEXT_FIELDS:
@@ -539,7 +555,9 @@ def main(argv=None, *, prog=None):
     args = parser.parse_args(argv)
     database = args.db.expanduser().absolute()
     try:
-        if args.command == "record":
+        if args.command == "init-state":
+            result = {"state_dir": str(init_state(database))}
+        elif args.command == "record":
             context, shown, position = selection_input(args)
             old_mask = os.umask(0o077)
             try:

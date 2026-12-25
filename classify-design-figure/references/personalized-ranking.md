@@ -92,7 +92,7 @@ This abbreviated example illustrates the data format. In a real recommendation i
 
 ## Compose and confirm
 
-From the `classify-design-figure` directory, run the local recommendation command with the reviewed candidates. Pass UTF-8 JSON on standard input or use `--input`.
+From the `classify-design-figure` directory, pass reviewed candidates as UTF-8 JSON on standard input or use `--input`. Before writing any JSON files, run `python ../dx preferences init-state` to create the private directory if missing. Keep the files under the returned `state_dir` (default `../.designx-state/`).
 
 ```text
 python ../dx recommend --input "RANKING_JSON"

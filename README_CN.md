@@ -226,7 +226,8 @@ python dx retrieve tpl-3a981c635e0512d11cbe
 | 排除看过的模板 | `python dx search "iced latte" --exclude tpl-3a981c635e0512d11cbe` |
 | 归档[已准备好的文件](classify-design-figure/references/archive-schema.md) | `python dx add --asset poster.png --record candidate.json --english-skill SKILL.en.md` |
 | [批量归档](classify-design-figure/SKILL.md#add-multiple-templates) | `python dx add --batch jobs.json` |
-| 对[已审阅的候选模板](classify-design-figure/references/personalized-ranking.md#example-input)排序 | `python dx recommend --input reviewed.json` |
+| 写入推荐文件前创建或检查私有目录（默认 `.designx-state/`） | `python dx preferences init-state` |
+| 对[已审阅的候选模板](classify-design-figure/references/personalized-ranking.md#example-input)排序 | `python dx recommend --input .designx-state/reviewed.json` |
 | 查看产品推广海报的偏好记录 | `python dx preferences read --type Poster --scenario "Brand & Marketing Communication" --purpose "Product Promotion"` |
 | 导出 JSON 工具定义 | `python dx tools` |
 | 安装 `mcp>=1.12,<2` 后启动[本地 MCP 服务](skills/designx/references/clients.md#optional-mcp-server) | `python dx mcp --directory .` |

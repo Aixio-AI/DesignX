@@ -243,7 +243,8 @@ Open `SKILL.en.md` in the returned `directory` to inspect the design instruction
 | Skip a previous result | `python dx search "iced latte" --exclude tpl-3a981c635e0512d11cbe` |
 | Archive [prepared files](classify-design-figure/references/archive-schema.md) | `python dx add --asset poster.png --record candidate.json --english-skill SKILL.en.md` |
 | Archive a [batch](classify-design-figure/SKILL.md#add-multiple-templates) | `python dx add --batch jobs.json` |
-| Rank [reviewed candidates](classify-design-figure/references/personalized-ranking.md#example-input) | `python dx recommend --input reviewed.json` |
+| Create or verify the private directory before writing recommendation files (default `.designx-state/`) | `python dx preferences init-state` |
+| Rank [reviewed candidates](classify-design-figure/references/personalized-ranking.md#example-input) | `python dx recommend --input .designx-state/reviewed.json` |
 | Inspect product poster preferences | `python dx preferences read --type Poster --scenario "Brand & Marketing Communication" --purpose "Product Promotion"` |
 | Export JSON tool definitions | `python dx tools` |
 | Start a local [MCP server](skills/designx/references/clients.md#optional-mcp-server) after installing `mcp>=1.12,<2` | `python dx mcp --directory .` |

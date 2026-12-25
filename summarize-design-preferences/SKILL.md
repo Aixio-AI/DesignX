@@ -17,6 +17,8 @@ If the request also changes the author library and writes its `operations.json`,
 
 Follow [the host capability rules](../skills/designx/SKILL.md#host-capabilities) with any model or framework. Use the checkout's Python interpreter from this Skill folder. Pass each argument separately, substituting the actual value for each uppercase placeholder. The command emits UTF-8 JSON. Record preferences only on a host with authorized private storage. If a read-only bridge, unavailable storage or a failed permission check prevents this, continue with current-brief recommendations and disclose any unsaved choice. Keep credentials and the database out of hosted model requests.
 
+Before saving a recommendation input, round or selection file, run `python ../dx preferences init-state` from this Skill directory with the same database settings. It creates the private directory if missing (default `.designx-state/`). Use the returned `state_dir` for these files. If initialization fails, use stdin and stdout without writing files.
+
 ## Apply preferences to a new request
 
 After the agent has reviewed candidates against the brief and locked the first six, use [the ranking input format](../classify-design-figure/references/personalized-ranking.md#example-input). Run this command from this Skill directory. It only reads local preferences.

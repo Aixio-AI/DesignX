@@ -120,11 +120,13 @@ For another round, pass the prior IDs in `shown_ids` or repeat `--exclude ID`. W
 
 ## Local preference ranking
 
-After inspecting the previews, prepare [reviewed candidates and the current design brief](../../../classify-design-figure/references/personalized-ranking.md#example-input). Run these commands on the trusted local host from the checkout. The first command reads preferences. Only run the second after an explicit selection. Its input file holds just the returned `selection` object, checked against the displayed list. Use a stable event ID and the confirmed template's exact path. Replace example values with those for the current request.
+After inspecting the previews, prepare [reviewed candidates and the current design brief](../../../classify-design-figure/references/personalized-ranking.md#example-input). Before writing any recommendation files, run `python dx preferences init-state` from the checkout. This creates the private directory if missing and returns its absolute path as `state_dir`. Use that path in place of `.designx-state` below if the database location is customized. If initialization fails, use standard input and output without writing files.
+
+Run `record` only after an explicit selection. Its input file holds just the returned `selection` object, checked against the displayed list. Use a stable event ID and the confirmed template's exact path. Replace example values with those for the current request.
 
 ```text
-python dx recommend --input reviewed.json
-python dx preferences record --event-id "EVENT_ID" --template-path "TEMPLATE_PATH" --selection selection.json
+python dx recommend --input .designx-state/reviewed.json
+python dx preferences record --event-id "EVENT_ID" --template-path "TEMPLATE_PATH" --selection .designx-state/selection.json
 python dx preferences read --type "Poster" --scenario "E-commerce & Retail Marketing" --purpose "Product Promotion & Sales"
 ```
 

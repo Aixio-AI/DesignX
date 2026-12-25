@@ -42,6 +42,32 @@ class PreferenceCliTest(unittest.TestCase):
             return
         return json.loads(proc.stdout)
 
+    def test_init_state_prepares_private_files_without_creating_a_database(self):
+        self.db = self.root / ".designx-state/preferences.sqlite3"
+        state = self.db.parent
+        self.assertFalse(state.exists())
+        self.assertEqual(self.dx("preferences", "init-state"), {"state_dir": str(state)})
+        self.assertEqual(list(state.iterdir()), [])
+        if os.name != "nt":
+            self.assertEqual(state.stat().st_mode & 0o077, 0)
+
+        source = state / "reviewed.json"
+        source.write_text(json.dumps(pool(0, 3)), encoding="utf-8")
+        self.assertEqual(self.dx("preferences", "init-state"), {"state_dir": str(state)})
+        self.assertEqual(self.dx("recommend", "--input", source)["request_count"], 10)
+        self.assertEqual(list(state.iterdir()), [source])
+
+    def test_init_state_does_not_replace_a_file_or_fall_back_to_cwd(self):
+        state = self.root / ".designx-state"
+        state.write_bytes(b"existing file")
+        proc = subprocess.run(
+            [sys.executable, "-B", "-S", DX, "preferences", "--db", state / "preferences.sqlite3", "init-state"],
+            cwd=self.root, capture_output=True, timeout=30)
+        self.assertEqual(proc.returncode, 1)
+        self.assertFalse(proc.stdout)
+        self.assertEqual(state.read_bytes(), b"existing file")
+        self.assertEqual(list(self.root.iterdir()), [state])
+
     def confirm(self):
         first = self.dx("recommend", payload=pool(0, 3))
         self.assertEqual(first["preference_count"], 0)
