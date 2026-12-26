@@ -262,7 +262,16 @@ class LocalTools(unittest.TestCase):
         self.assertEqual(messages["option_1"], messages["option_1_basic"] + "可使用账户中的免费体验额度。")
         self.assertNotIn("免费", messages["option_1_basic"])
         self.assertNotIn("积分", messages["option_1"])
-        self.assertEqual(messages["confirm_total"].format(credits=20), "本次共需 20 积分，确认开始吗？")
+        self.assertEqual(messages["confirm_total"].format(balance=80.5, credits=20, remaining=60.5),
+                         "当前余额 80.5 积分，本次预计消耗 20 积分，预计剩余 60.5 积分。确认开始吗？")
+        warning = messages["insufficient"].format(balance=12.5, credits=20, shortfall=7.5)
+        self.assertIn("当前余额 12.5 积分，本次需要 20 积分，还差 7.5 积分", warning)
+        self.assertIn("[Aixio 官网](https://aixio.app/)", warning)
+        self.assertNotIn("确认开始", warning)
+        for key, message in messages.items():
+            if key != "insufficient":
+                self.assertNotIn("充值", message)
+                self.assertNotIn("https://aixio.app/", message)
         for count, expected in [(1, "1–2"), (4, "4–8"), (12, "12–24")]:
             estimate = messages["estimate"].format(count=count, upper=2 * count)
             self.assertEqual(estimate, f"Aixio 拆层预计需要 {expected} 分钟（共 {count} 张图）。")
@@ -274,7 +283,7 @@ class LocalTools(unittest.TestCase):
         self.assertIn("尚未提交", messages["import_blocked"])
         verified = messages["verified"].format(pages=1, text_boxes=17, pictures=12)
         self.assertIn("17 个可编辑文本框和 12 张独立图片", verified)
-        for key in ("estimate", "elapsed", "waiting", "delayed", "import_blocked", "verified"):
+        for key in ("confirm_total", "insufficient", "estimate", "elapsed", "waiting", "delayed", "import_blocked", "verified"):
             self.assertIn(f"zh.{key}", workflow["markdown"])
             self.assertNotIn("1/1", messages[key])
         self.assertNotIn("layer_splitting", self.tools.designx_skill("imagegen"))

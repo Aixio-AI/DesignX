@@ -2,7 +2,8 @@
   "zh": {
     "option_1": "1. **自动拆分图层**，用 Aixio 转为可编辑 PPT。可使用账户中的免费体验额度。",
     "option_1_basic": "1. **自动拆分图层**，用 Aixio 转为可编辑 PPT。",
-    "confirm_total": "本次共需 {credits} 积分，确认开始吗？",
+    "confirm_total": "当前余额 {balance} 积分，本次预计消耗 {credits} 积分，预计剩余 {remaining} 积分。确认开始吗？",
+    "insufficient": "当前余额 {balance} 积分，本次需要 {credits} 积分，还差 {shortfall} 积分。任务未提交，可以去 [Aixio 官网](https://aixio.app/) 充值后继续。",
     "estimate": "Aixio 拆层预计需要 {count}–{upper} 分钟（共 {count} 张图）。",
     "progress": "{stage} · 预计共 {count}–{upper} 分钟",
     "uploading": "上传中",

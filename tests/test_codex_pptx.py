@@ -70,6 +70,9 @@ class DeckWorkflow(unittest.TestCase):
                 inputs = (self.files * 7)[:count]
                 q = ppt.quote(self.call, self.path, inputs, "convert selected images")
                 self.assertEqual(q["credits"], count * 5)
+                self.assertEqual(q["balance"], self.balance)
+                self.assertEqual(q["remaining"], self.balance - count * 5)
+                self.assertTrue(q["can_afford"])
                 self.assertFalse(q["started"])
                 self.assertFalse(self.paid)
                 self.assertEqual([c.args[1] for c in self.transfer.call_args_list], [p.read_bytes() for p in inputs])
@@ -88,6 +91,26 @@ class DeckWorkflow(unittest.TestCase):
                 self.assertEqual(len(self.paid), 1)
                 self.assertNotIn("https://", self.trace.getvalue())
 
+    def test_quote_compares_live_balance_with_whole_batch(self):
+        for balance, remaining, shortfall in [(15.1, 0.1, 0), (15, 0, 0), (14.9, None, 0.1), (0, None, 15)]:
+            with self.subTest(balance=balance):
+                self.balance = balance
+                self.sources.clear()
+                self.path = self.path.with_name(f"{balance}.json")
+                q = ppt.quote(self.call, self.path, self.files, "one deck")
+                self.assertEqual(q, {"pages": 3, "balance": balance, "credits": 15, "remaining": remaining,
+                                     "can_afford": shortfall == 0, "shortfall": shortfall, "started": False})
+                self.assertFalse(self.paid)
+                self.assertNotIn("balance", self.state())
+
+    def test_unknown_balance_is_not_a_shortfall(self):
+        for balance in (None, True, "unknown", float("nan"), float("inf")):
+            with self.subTest(balance=balance):
+                self.balance = balance
+                with self.assertRaisesRegex(ValueError, "Balance unavailable.*15 credits"):
+                    ppt.credit_summary(self.call, 15)
+        self.assertFalse(self.paid)
+
     def test_guard_quote_and_amount(self):
         for images in ([], self.files * 7):
             with self.assertRaises(ValueError):
@@ -99,7 +122,7 @@ class DeckWorkflow(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.submit(15, replay=True)
         self.balance = 0
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "Balance 0, required 15, shortfall 15"):
             self.submit(15)
         self.balance = 100
         state = self.state()

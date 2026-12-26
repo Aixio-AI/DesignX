@@ -1,6 +1,7 @@
 """Use Codex's configured Aixio MCP connector for one ordered PowerPoint job."""
 import argparse
 from contextlib import contextmanager
+from decimal import Decimal
 from hashlib import sha256
 from http.client import HTTPException
 import json
@@ -121,6 +122,17 @@ def digest(payload):
     return sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
+def credit_summary(call, credits):
+    """Use the live balance and the quoted total for the entire deck."""
+    balance = call("account_info")["result"].get("credits")
+    if type(balance) not in (int, float) or not Decimal(str(balance)).is_finite():
+        raise ValueError(f"Balance unavailable. This deck requires {credits} credits.")
+    # Subtract in decimal so fractional balances display without binary rounding noise.
+    delta = balance - credits if type(balance) is int else float(Decimal(str(balance)) - credits)
+    return {"balance": balance, "credits": credits, "can_afford": delta >= 0,
+            "remaining": delta if delta >= 0 else None, "shortfall": max(0, -delta)}
+
+
 def quote(call, path, images, request):
     if path.exists() or not 1 <= len(images) <= 20:
         raise ValueError("Choose an unused receipt path and 1–20 images.")
@@ -144,8 +156,7 @@ def quote(call, path, images, request):
         raise ValueError("Unexpected quote. No paid submission attempted.")
     payload = {"images": sources, "confirm_credits": q["credits"], "idempotency_key": str(uuid4())}
     save(path, {"state": "quoted", "args": payload, "digest": digest(payload)}, new=True)
-    balance = call("account_info")["result"]["credits"]
-    return {"pages": len(images), "credits": q["credits"], "can_afford": balance >= q["credits"], "started": False}
+    return {"pages": len(images), **credit_summary(call, q["credits"]), "started": False}
 
 
 def submit(call, path, state, approved, replay):
@@ -157,8 +168,10 @@ def submit(call, path, state, approved, replay):
             or not 1 <= len(payload["images"]) <= 20 or approved != payload["confirm_credits"] or approved <= 0):
         raise ValueError("The original request and approved total must match.")
     if not replay:
-        if call("account_info")["result"]["credits"] < approved:
-            raise ValueError("Insufficient credits.")
+        funds = credit_summary(call, approved)
+        if not funds["can_afford"]:
+            raise ValueError(f"Insufficient credits. Balance {funds['balance']}, "
+                             f"required {approved}, shortfall {funds['shortfall']}.")
         state["state"] = "submitting"
         save(path, state)
     job = call("images_to_pptx", **payload)

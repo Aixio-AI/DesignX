@@ -116,7 +116,7 @@ Accept a number or equivalent wording. Treat silence as option 3. Finish deliver
 
 ### Show progress for direct Aixio layer splitting
 
-**Option 1 and direct requests for automatic layer splitting** use [Images to one PowerPoint](../../aixio-fallback/SKILL.md#images-to-one-powerpoint) in `aixio-fallback`. With a read-only bridge load `designx_skill` with name `aixio-fallback`. Quote the ordered batch with `images_to_pptx` on Aixio MCP. After approval, submit the whole batch once with the same tool and follow its ID with `pptx_status`. No project or per-page jobs are needed. Reuse approval covering these files and the exact cost. If approval is missing, ask once for the quoted total only (`zh.confirm_total` in Simplified Chinese).
+**Option 1 and direct requests for automatic layer splitting** use [Images to one PowerPoint](../../aixio-fallback/SKILL.md#images-to-one-powerpoint) in `aixio-fallback`. With a read-only bridge load `designx_skill` with name `aixio-fallback`. Quote the ordered batch with `images_to_pptx` on Aixio MCP. Follow the [Aixio quote rules](../../aixio-fallback/SKILL.md#quote-paid-aixio-work) for approval and insufficient credits (`zh.confirm_total` and `zh.insufficient` in Simplified Chinese). After approval, submit the whole batch once with the same tool and follow its ID with `pptx_status`. No project or per-page jobs are needed.
 
 **Keep progress to one line.** Before the choice and in the first reply after selection, estimate 1–2 minutes per image, so `n` images take roughly `n` to `2 × n` minutes. Show only the current stage, measured progress when available and the approximate duration. Use the conversation language. A nine-image batch could look like this.
 
