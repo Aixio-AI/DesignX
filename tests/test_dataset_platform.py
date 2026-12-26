@@ -32,9 +32,10 @@ class RoutingTest(unittest.TestCase):
                 self.assertEqual(route(['clone', '--source', repo], root)[0], command)
                 with self.assertRaises(ValueError):
                     route(['--platform', 'ms', 'clone', '--source', repo], root)
-            url = 'https://www.modelscope.cn/datasets/xiabin/DesignX'
+            url = 'https://www.modelscope.cn/datasets/AIXIO/DesignX-MS'
             ms = root / 'DX-ms-command/commands/dx'
-            self.assertEqual(route(['clone', '--source', url], root)[0], ms)
+            for source in (url, 'AIXIO/DesignX-MS', 'aixio/designx-ms'):
+                self.assertEqual(route(['clone', '--source', source], root)[0], ms)
             self.assertEqual(route(['--platform', 'ms', 'fork'], root), (ms, ['fork']))
             with self.assertRaises(ValueError):
                 route(['clone', '--platform', 'hf', '--source', url], root)
@@ -42,7 +43,7 @@ class RoutingTest(unittest.TestCase):
             catalog.write_text('{"_meta":{"designx_source":{"repo_id":"me/lib","platform":"ms"}}}', encoding='utf-8')
             self.assertEqual(route(['pull'], root)[0], ms)
             catalog.unlink()
-            (root / 'operations.json').write_text('{"base":{"repo_id":"xiabin/DesignX"}}', encoding='utf-8')
+            (root / 'operations.json').write_text('{"base":{"repo_id":"AIXIO/DesignX-MS"}}', encoding='utf-8')
             self.assertEqual(route(['pull'], root)[0], ms)
             (root / 'operations.json').unlink()
             state = root / '.designx'
@@ -51,7 +52,7 @@ class RoutingTest(unittest.TestCase):
             marker.write_text('{"repo_id":"AIXIO/DesignX"}', encoding='utf-8')
             with self.assertRaises(ValueError):
                 route(['--platform', 'ms', 'sync-local'], root)
-            marker.write_text('{"repo_id":"xiabin/DesignX","platform":"ms"}', encoding='utf-8')
+            marker.write_text('{"repo_id":"AIXIO/DesignX-MS","platform":"ms"}', encoding='utf-8')
             self.assertEqual(route(['push', str(root)], root.parent)[0].parents[1].name, 'DX-ms-command')
             self.assertEqual(route(['sync-local'], root)[0], ms)
             self.assertEqual(route(['sync-upstream', '--repo', 'tester/DesignX-dev'], root)[0], ms)
@@ -85,7 +86,7 @@ class LocalDatasets:
         return sha
 
     def publish_official(self, version):
-        sha = self.snapshot('xiabin/DesignX', 'Update official catalog')
+        sha = self.snapshot('AIXIO/DesignX-MS', 'Update official catalog')
         directory = self.root / sha
         raw = json.dumps({'_meta': {'schema_version': '5.0', 'test_version': version}}).encode()
         (directory / 'catalog.json').write_bytes(raw)

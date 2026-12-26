@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'skills' / 'designx
 from portable_files import checked_child
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'designx-dataset-release' / 'scripts'))
+from fetch_catalog import DEFAULT_SOURCE
 from operations import DISCUSSION, matches
 
 
@@ -32,7 +33,7 @@ def read_manifest(path):
     revision = manifest.get("source_revision")
     templates = manifest.get("templates")
     if not matches(discussion, DISCUSSION):
-        raise ValueError("The review manifest needs a ModelScope xiabin/DesignX issue URL.")
+        raise ValueError(f"The review manifest needs a ModelScope {DEFAULT_SOURCE} issue URL.")
     if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("The source revision must be a full 40-character commit SHA.")
     if not isinstance(templates, list):
@@ -179,6 +180,7 @@ def render_gallery(manifest, root, *, autosave=False):
         connection_policy=connection_policy,
         discussion=discussion,
         instructions=instructions,
+        official=html.escape(DEFAULT_SOURCE),
         revision=revision,
         save_status=save_status,
         styles=(ASSETS / "review.css").read_text(encoding="utf-8"),

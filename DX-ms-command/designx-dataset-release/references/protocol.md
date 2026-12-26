@@ -3,10 +3,10 @@
 ## Source and Catalog
 
 1. Keep `catalog.json`, `search-index.sqlite3`, and `operations.json` at the selected workspace root. The default workspace is the DesignX checkout. Reuse valid existing records for local maintenance and publication. With all three valid records, proceed through [dx push](../../commands/push/SKILL.md) for an authorized personal publication.
-2. When establishing a new workspace or following a requested upstream sync, use the author's supplied source. Use [xiabin/DesignX](https://www.modelscope.cn/datasets/xiabin/DesignX) as the default upstream reference. Use [dx clone](../../commands/clone/SKILL.md) for initialization from a Dataset, preferring a verified local copy before downloading missing records and creating the empty author log for a new official seed. Accept an explicit catalog file when the user supplies one.
+2. When establishing a new workspace or following a requested upstream sync, use the author's supplied source. Use [AIXIO/DesignX-MS](https://www.modelscope.cn/datasets/AIXIO/DesignX-MS) as the default upstream reference. Use [dx clone](../../commands/clone/SKILL.md) for initialization from a Dataset, preferring a verified local copy before downloading missing records and creating the empty author log for a new official seed. Accept an explicit catalog file when the user supplies one.
 3. Keep the recorded source repository, catalog path, and full commit SHA for inherited records. Fetch a specific template asset from its recorded path and revision when the requested task requires it.
 
-For a single-catalog read use [fetch_catalog.py](../scripts/fetch_catalog.py) with `--directory` and `--source`. The selected ModelScope Dataset defaults to `xiabin/DesignX` on `master`. Record the pinned commit and workspace platform `ms`. For a full local initialization, use `python DX-ms-command/commands/dx clone` to retrieve the matching SQLite index too. If a file is unavailable, report its exact path and revision.
+For a single-catalog read use [fetch_catalog.py](../scripts/fetch_catalog.py) with `--directory` and `--source`. The selected ModelScope Dataset defaults to `AIXIO/DesignX-MS` on `master`. Record the pinned commit and workspace platform `ms`. For a full local initialization, use `python DX-ms-command/commands/dx clone` to retrieve the matching SQLite index too. If a file is unavailable, report its exact path and revision.
 
 ## Template Access
 
@@ -24,7 +24,7 @@ For a selected template, use `python dx retrieve TEMPLATE_ID` from the checkout.
 Run the [single-file helper](../scripts/fetch_file.py) from the DesignX root. Substitute the approved source, full ModelScope commit SHA, exact repository-relative path and required output location. For an official bundle, use the `sha256` from its browse row as `bundle_sha256`.
 
 ```text
-python DX-ms-command/designx-dataset-release/scripts/fetch_file.py --source xiabin/DesignX --revision "SHA" --file "bundles/TEMPLATE_ID.zip" --output "WORKSPACE/.designx-cache/modelscope/SHA/bundles/TEMPLATE_ID.zip" --sha256 "BUNDLE_SHA256"
+python DX-ms-command/designx-dataset-release/scripts/fetch_file.py --source AIXIO/DesignX-MS --revision "SHA" --file "bundles/TEMPLATE_ID.zip" --output "WORKSPACE/.designx-cache/modelscope/SHA/bundles/TEMPLATE_ID.zip" --sha256 "BUNDLE_SHA256"
 ```
 
 For multiple files group requests by source and SHA. For an explicit bulk request, use the [ModelScope CLI](https://github.com/modelscope/modelscope_hub) with a pinned revision and the selected paths. Always supply at least one file or a matching include pattern unless the user chose a full snapshot. Keep the destination inside the selected revision's cache.
@@ -61,7 +61,7 @@ Existing release workflows can also store a tag and `.designx/latest.json` point
 
 ## Issue submissions
 
-When asked to submit, follow the [submission workflow](../../commands/submit/SKILL.md) to post the pinned personal Dataset root URL and eligible template IDs to [DesignX Issues](https://www.modelscope.cn/datasets/xiabin/DesignX/feedback). The reviewer follows that link to the author's operation document, verifies the listed IDs at that revision, and presents only those changes for selection. The maintainer publishes verified, approved content to the official Dataset and records the applied updates in the private review store. [Template proposal review](template-proposals.md)
+When asked to submit, follow the [submission workflow](../../commands/submit/SKILL.md) to post the pinned personal Dataset root URL and eligible template IDs to [DesignX Issues](https://www.modelscope.cn/datasets/AIXIO/DesignX-MS/feedback). The reviewer follows that link to the author's operation document, verifies the listed IDs at that revision, and presents only those changes for selection. The maintainer publishes verified, approved content to the official Dataset and records the applied updates in the private review store. [Template proposal review](template-proposals.md)
 
 ## Reading and Syncing Releases
 

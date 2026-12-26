@@ -1,6 +1,6 @@
 # ModelScope Dataset Upload Format
 
-The author package uses the public DesignX asset and index layout and includes its own `operations.json`. Preserve the existing personal log when uploading to an author Dataset. For `dx submit`, all paths are relative to the personal Dataset root. The opening post links the pinned root and lists the template IDs to review. [Public DesignX Dataset](https://www.modelscope.cn/datasets/xiabin/DesignX)
+The author package uses the public DesignX asset and index layout and includes its own `operations.json`. Preserve the existing personal log when uploading to an author Dataset. For `dx submit`, all paths are relative to the personal Dataset root. The opening post links the pinned root and lists the template IDs to review. [Public DesignX Dataset](https://www.modelscope.cn/datasets/AIXIO/DesignX-MS)
 
 ```text
 catalog.json
@@ -60,7 +60,7 @@ configs:
 ```json
 {
   "base": {
-    "repo_id": "xiabin/DesignX",
+    "repo_id": "AIXIO/DesignX-MS",
     "revision": "<full source commit SHA>",
     "catalog_path": "catalog.json"
   },

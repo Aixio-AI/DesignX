@@ -10,7 +10,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = {
     "hf": "https://huggingface.co/datasets/AIXIO/DesignX/discussions/1",
-    "ms": "https://modelscope.cn/datasets/xiabin/DesignX/feedback/issueDetail/1",
+    "ms": "https://modelscope.cn/datasets/AIXIO/DesignX-MS/feedback/issueDetail/1",
 }
 TIME = "2026-12-08T12:25:00Z"
 

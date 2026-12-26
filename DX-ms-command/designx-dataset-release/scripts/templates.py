@@ -6,13 +6,14 @@ import sys
 from pathlib import Path
 import re
 
+from fetch_catalog import DEFAULT_SOURCE
 from iteration import is_relative_path, load_inventory, read_object, read_rows, require
 from portable_files import checked_child, is_portable_path, portable_path_key
 
 
 NAME = r'[A-Za-z0-9][A-Za-z0-9._-]*'
 TEMPLATE_ID = r'tpl-[0-9a-f]{20}'
-TARGET = 'xiabin/DesignX'
+TARGET = DEFAULT_SOURCE
 
 
 def matches(value, pattern):

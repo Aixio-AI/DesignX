@@ -1,6 +1,6 @@
 ---
 name: ms-sync-upstream
-description: ModelScope. Use for dx sync-upstream or a request to bring new official DesignX records from xiabin/DesignX master into a personal DesignX-dev Dataset.
+description: ModelScope. Use for dx sync-upstream or a request to bring new official DesignX records from AIXIO/DesignX-MS master into a personal DesignX-dev Dataset.
 ---
 
 # dx sync-upstream
@@ -9,7 +9,7 @@ For every reply, use the user's requested reply language or their current [conve
 
 Use the personal preview and explicit remote approval from SyncLocalFromOfficial when supplied. When invoked directly, preview the exact personal target and changes and wait for explicit approval. An update targets only an existing Dataset.
 
-Run `python dx --platform ms sync-upstream` in the DesignX checkout using the contributor’s existing ModelScope login. It merges updates from `xiabin/DesignX` on `master` into the root of `<signed-in-user>/DesignX-dev` on `master`. It takes `catalog.json` and `search-index.sqlite3` from the public official Dataset. The fork’s author `operations.json` stays byte-for-byte unchanged. Official approval and merge history lives in the private review Dataset. Newly inherited templates point to their pinned asset source. Template bundles and previews are retrieved separately on demand. The official catalog and index can also be synchronized directly into the local workspace with `dx sync-local`. To bring a personal Dataset’s author records into the workspace, use `dx pull`. [Official-to-local workflow](../../SyncLocalFromOfficial/SKILL.md) · [Personal pull](../pull/SKILL.md)
+Run `python dx --platform ms sync-upstream` in the DesignX checkout using the contributor’s existing ModelScope login. It merges updates from `AIXIO/DesignX-MS` on `master` into the root of `<signed-in-user>/DesignX-dev` on `master`. It takes `catalog.json` and `search-index.sqlite3` from the public official Dataset. The fork’s author `operations.json` stays byte-for-byte unchanged. Official approval and merge history lives in the private review Dataset. Newly inherited templates point to their pinned asset source. Template bundles and previews are retrieved separately on demand. The official catalog and index can also be synchronized directly into the local workspace with `dx sync-local`. To bring a personal Dataset’s author records into the workspace, use `dx pull`. [Official-to-local workflow](../../SyncLocalFromOfficial/SKILL.md) · [Personal pull](../pull/SKILL.md)
 
 If the contributor needs to sign in, follow the [ModelScope access-token login](../SKILL.md#sign-in-to-modelscope).
 

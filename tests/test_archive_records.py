@@ -176,7 +176,7 @@ class ArchiveRecordsTest(unittest.TestCase):
         save(self.catalog, self.example)
         make_index(self.library, {inherited: {"content": "upstream copy"}})
         original = self.documents()[inherited]
-        base = {"repo_id": "xiabin/DesignX", "revision": "1" * 40, "catalog_path": "catalog.json"}
+        base = {"repo_id": "AIXIO/DesignX-MS", "revision": "1" * 40, "catalog_path": "catalog.json"}
         history = [{"op": "delete", "item_id": "tpl-" + "c" * 20, "round": 1,
                     "published_at": "2026-01-01T00:00:00Z"}]
         save(self.log, {"base": base, "operations": history, "label": "author"})
@@ -238,7 +238,7 @@ class ArchiveRecordsTest(unittest.TestCase):
     def test_modelscope_batch_keeps_related_pages_together(self):
         source = self.library / ".designx/catalog-source.json"
         source.parent.mkdir()
-        save(source, {"platform": "ms", "repo_id": "xiabin/DesignX", "revision": "b" * 40, "path": "catalog.json"})
+        save(source, {"platform": "ms", "repo_id": "AIXIO/DesignX-MS", "revision": "b" * 40, "path": "catalog.json"})
         pages = self.inputs / "booklet"
         pages.mkdir()
         for page, color in (("02.png", "red"), ("01.png", "blue")):
@@ -253,7 +253,7 @@ class ArchiveRecordsTest(unittest.TestCase):
         self.assertEqual([(folder / "assets" / name).read_bytes() for name in names],
                          [(self.inputs / f"{color}.png").read_bytes() for color in ("blue", "red")])
         self.assertEqual(len(self.documents()), 2)
-        self.assertEqual(read(self.log)["base"]["repo_id"], "xiabin/DesignX")
+        self.assertEqual(read(self.log)["base"]["repo_id"], "AIXIO/DesignX-MS")
         self.assertEqual(len(read(self.log)["operations"]), 2)
 
     def test_bound_library_rejects_empty_log_base(self):

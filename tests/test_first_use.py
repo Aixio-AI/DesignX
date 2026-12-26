@@ -84,6 +84,10 @@ class FirstUseTest(unittest.TestCase):
             result = platform_decision(self.library, refresh=True)
             self.assertEqual(result["platform"], "ms")
             self.assertEqual(result["checks"]["ms"], "ok")
+            self.assertEqual([c.args[0].full_url for c in self.opener.open.call_args_list[-2:]], [
+                "https://www.modelscope.cn/datasets/AIXIO/DesignX-MS/resolve/master/catalog.json",
+                "https://www.modelscope.cn/datasets/AIXIO/DesignX-MS/resolve/master/search-index.sqlite3",
+            ])
             self.assertEqual(route(["clone"], self.library)[0].parents[1].name, "DX-ms-command")
             self.assertEqual(route(["sync-local", "--dry-run"], self.library)[0].parents[1].name, "DX-ms-command")
 

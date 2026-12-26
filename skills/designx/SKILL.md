@@ -144,7 +144,7 @@ For read-only MCP or JSON clients, `designx_info` provides local diagnostics wit
 | Platform | Official Dataset and branch | Commands | Sync | Author publication | Releases |
 |---|---|---|---|---|---|
 | `hf` | `AIXIO/DesignX` · `main` | [Hugging Face](../../DX-hf-command/commands/SKILL.md) | [SyncLocalFromOfficial](../../DX-hf-command/SyncLocalFromOfficial/SKILL.md) | [SyncForkFromLocal](../../DX-hf-command/SyncForkFromLocal/SKILL.md) | [Release Skill](../../DX-hf-command/designx-dataset-release/SKILL.md) |
-| `ms` | `xiabin/DesignX` · `master` | [ModelScope](../../DX-ms-command/commands/SKILL.md) | [SyncLocalFromOfficial](../../DX-ms-command/SyncLocalFromOfficial/SKILL.md) | [SyncForkFromLocal](../../DX-ms-command/SyncForkFromLocal/SKILL.md) | [Release Skill](../../DX-ms-command/designx-dataset-release/SKILL.md) |
+| `ms` | `AIXIO/DesignX-MS` · `master` | [ModelScope](../../DX-ms-command/commands/SKILL.md) | [SyncLocalFromOfficial](../../DX-ms-command/SyncLocalFromOfficial/SKILL.md) | [SyncForkFromLocal](../../DX-ms-command/SyncForkFromLocal/SKILL.md) | [Release Skill](../../DX-ms-command/designx-dataset-release/SKILL.md) |
 
 Use the selected row for all delegated work. In the instructions below, `COMMAND_DIR` means `DX-ms-command` or `DX-hf-command` from that row. Pass `--platform ms` or `--platform hf` to the root launcher and update reminder for an explicit choice. Keep the same `--directory` for workspace commands. GitHub continues to supply Skill updates for both platforms.
 

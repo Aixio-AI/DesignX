@@ -6,12 +6,12 @@ import sys
 
 from library_paths import checked_child, is_portable_path
 from dataset_platform import COMMANDS, source_platform
-from first_use import HF_DATASET
+from first_use import HF_DATASET, MS_DATASET
 from shard_sources import local_manifests, shard_folder
 
 
 ROOT = Path(__file__).resolve().parents[2]
-OFFICIAL = {"hf": HF_DATASET, "ms": "xiabin/DesignX"}
+OFFICIAL = {"hf": HF_DATASET, "ms": MS_DATASET}
 CONFIG = {"hf": "huggingface", "ms": "modelscope"}
 
 

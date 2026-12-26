@@ -42,7 +42,7 @@ An author operation has `op` (`add` or `delete`), `item_id` (`tpl-` followed by 
 ```json
 {
   "base": {
-    "repo_id": "xiabin/DesignX",
+    "repo_id": "AIXIO/DesignX-MS",
     "revision": "7c25e2069a6b2fcde83d98e59006bf227e74ae72",
     "catalog_path": "catalog.json"
   },
@@ -62,7 +62,7 @@ An author operation has `op` (`add` or `delete`), `item_id` (`tpl-` followed by 
 
 ### DesignX-Review private ledger
 
-The private review Dataset belongs to the official Dataset's namespace. On ModelScope, `xiabin/DesignX-Review` serves `xiabin/DesignX` by default and has this file layout once the first ledger commit exists.
+The private review Dataset belongs to the official Dataset's namespace. On ModelScope, `AIXIO/DesignX-Review` serves `AIXIO/DesignX-MS` by default and has this file layout once the first ledger commit exists.
 
 ```text
 .gitattributes
@@ -80,7 +80,7 @@ Use the existing review writers to create and update the tables. All columns are
 - **`official_update_batches`** stores one batch per verified official commit. The columns are `applied_commit` (primary key), `round` (unique positive integer), and `timestamp` (effective merge time). Use the maintainer's supplied effective time or the verified official commit's creation time. Allocate one round per new commit and reuse it on retries.
 - **`official_updates`** stores the items applied by a verified official commit. The columns are `event_id` (primary key), `applied_commit` (foreign key to the batch), `contributor`, `op`, `item_id`, `path`, `bundle_path`, `bundle_sha256`, `discussion_url`, `source_repo`, `source_revision`, `source_path`, and `source_event_id`. The unique keys are `(source_repo, source_revision, source_path, op, item_id)` and `(contributor, source_event_id)`. Here `source_path` has the same meaning as `source_operations_path` in `review_decisions`. Both identify the operation log relative to the author Dataset root. The `path` column identifies the finalized template directory within the official ZIP.
 
-Use the canonical ModelScope issue URL `https://www.modelscope.cn/datasets/xiabin/DesignX/feedback/issueDetail/<number>` in `discussion_url`, a `tpl-` ID with 20 lowercase hex digits, full 40-digit lowercase Git SHAs, 64-digit lowercase SHA-256 values, and canonical lowercase hyphenated UUIDs for event IDs. Store both kinds of time in UTC RFC 3339 with second precision and a trailing `Z`.
+Use the canonical ModelScope issue URL `https://www.modelscope.cn/datasets/AIXIO/DesignX-MS/feedback/issueDetail/<number>` in `discussion_url`, a `tpl-` ID with 20 lowercase hex digits, full 40-digit lowercase Git SHAs, 64-digit lowercase SHA-256 values, and canonical lowercase hyphenated UUIDs for event IDs. Store both kinds of time in UTC RFC 3339 with second precision and a trailing `Z`.
 
 The presence of a decision records that a maintainer reviewed the item. A matching applied row linked to its batch records the verified merge. Match the author event when available or use the pinned author repository, revision, operation log path, and template ID. Preserve verified historical applied rows, including those with missing author event IDs or no separate decision record.
 
@@ -98,7 +98,7 @@ Pass a JSON array like the following to `review_decisions.py record --entries`. 
     "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "decision": "approved",
     "timestamp": "2026-12-08T12:25:00Z",
-    "discussion_url": "https://www.modelscope.cn/datasets/xiabin/DesignX/feedback/issueDetail/1",
+    "discussion_url": "https://www.modelscope.cn/datasets/AIXIO/DesignX-MS/feedback/issueDetail/1",
     "source_repo": "alice/DesignX-dev",
     "source_revision": "2222222222222222222222222222222222222222",
     "source_operations_path": "operations.json",
@@ -131,7 +131,7 @@ The following object is one entry in the `operations` array returned by `review_
     "operations_path": "operations.json",
     "event_id": "301b9cb9-f434-4b10-baad-ab8036ac1acd"
   },
-  "discussion_url": "https://www.modelscope.cn/datasets/xiabin/DesignX/feedback/issueDetail/1"
+  "discussion_url": "https://www.modelscope.cn/datasets/AIXIO/DesignX-MS/feedback/issueDetail/1"
 }
 ```
 
@@ -183,7 +183,7 @@ The DesignX Dataset card is Markdown with YAML frontmatter. A standard bundle ro
 
 ## Formal Release Files
 
-These records describe separate destinations that use the formal release protocol. For public `xiabin/DesignX` releases, track official applied changes in the private review database. The helpers operate on a formal release candidate directory.
+These records describe separate destinations that use the formal release protocol. For public `AIXIO/DesignX-MS` releases, track official applied changes in the private review database. The helpers operate on a formal release candidate directory.
 
 - `.designx/latest.json` points to the verified release. `version` is the release tag and `revision` is the full SHA. Use the established destination convention for optional fields.
 - `release.json` is an object with `protocol: "designx-dataset/1"`, `repo_id`, `version` (`vMAJOR.MINOR.PATCH`), `previous` (`null` on the initial release, otherwise a version/revision pointer), nonempty `data_roots` (directory prefixes ending in `/`, or the empty string for the repository root), `license`, `file_counts`, and optional `sample_counts`. Each count object has integer `add`, `update`, and `delete` counts. A legacy baseline pointer has `legacy: true` with an optional label or null `version`.
@@ -193,6 +193,6 @@ These records describe separate destinations that use the formal release protoco
 - `iteration.json` is an object with `protocol: "designx-iteration/1"`, `status: "passed"`, matching `repo_id`, `version`, and `base`, plus `run_id`, `goal`, `scope` (a nonempty string array), `method.summary`, `open_items`, `next_actions`, and `checks`. An optional `intake` is a pointer. Each check has `id`, `required` (Boolean), and `status` (`passed`, `failed`, or `pending`). At least one check must be required. Required checks need `passed` status and nonempty `evidence`.
 - `items/metadata.jsonl` has a unique `item_id` per active template and image paths relative to `items/` in `file_name`, `file_names`, or corresponding suffixed fields. The paths must exist in the inventory.
 - `.designx/operations.jsonl` records applied formal release events. Each row has a unique `event_id`, `item_id`, `op` (`add`, `update`, or `delete`), `before` and `after` snapshots, and the applied `timestamp` on new events. Use null for the absent state in an add or deletion. Store ordered `images` entries with `path` and `sha256` for adds and deletions. Updates use `images_before` and `images_after`. Preserve the publication version, provenance, and the proposal digest when supplied. Replay verifies the snapshots against the previous state.
-- A private normalized `proposal.json` uses `protocol: "designx-items-proposal/1"`, `proposal_id`, `source` (`repo_id`, `revision`, optional `items_path`), `target` (`repo_id: "xiabin/DesignX"`, `base_revision`), and nonempty `operations`. Each proposed row has unique `op_id`, `op` (`add` or `delete`), `item_id`, `reason`, and ordered `images` entries with `path` and `sha256`. Additions also include `source_item_id` and `license`. Assign an applied timestamp when executing a selected operation.
+- A private normalized `proposal.json` uses `protocol: "designx-items-proposal/1"`, `proposal_id`, `source` (`repo_id`, `revision`, optional `items_path`), `target` (`repo_id: "AIXIO/DesignX-MS"`, `base_revision`), and nonempty `operations`. Each proposed row has unique `op_id`, `op` (`add` or `delete`), `item_id`, `reason`, and ordered `images` entries with `path` and `sha256`. Additions also include `source_item_id` and `license`. Assign an applied timestamp when executing a selected operation.
 
 Validate the inventory diff, declared counts, iteration checks, and ledger replay before a formal publication. [Formal review and release workflow](template-proposals.md) · [Iteration checks](iteration.md#optional-formal-release-checks)

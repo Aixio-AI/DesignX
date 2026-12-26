@@ -2,7 +2,7 @@
 
 Use a dedicated ModelScope Dataset checkout for requested Git operations. Verify that `origin` is `https://www.modelscope.cn/datasets/<account>/<dataset>.git` for the intended account and repository. Keep the DesignX code checkout separate. Preserve the Dataset's own `.gitignore` and `.gitattributes`.
 
-Use the confirmed author Dataset for author edits. Writing to `xiabin/DesignX` follows the maintainer's approved selection and merge workflow. [Author submission](../../commands/submit/SKILL.md) · [Official merge](../../commands/merge/SKILL.md#apply-an-authorized-merge)
+Use the confirmed author Dataset for author edits. Writing to `AIXIO/DesignX-MS` follows the maintainer's approved selection and merge workflow. [Author submission](../../commands/submit/SKILL.md) · [Official merge](../../commands/merge/SKILL.md#apply-an-authorized-merge)
 
 ## Clone or pull the Dataset
 

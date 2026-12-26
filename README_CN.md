@@ -33,7 +33,7 @@
 </p>
 
 <p align="center">
-  <sub>上排是 4 张海报，下排是 3 套演示文稿的封面。可在 <a href="https://huggingface.co/datasets/AIXIO/DesignX">Hugging Face</a> 或 <a href="https://www.modelscope.cn/datasets/xiabin/DesignX">魔搭</a> 浏览模板库，也可以直接<a href="#模板编号">复制图中模板的 ID</a>。</sub>
+  <sub>上排是 4 张海报，下排是 3 套演示文稿的封面。可在 <a href="https://huggingface.co/datasets/AIXIO/DesignX">Hugging Face</a> 或 <a href="https://www.modelscope.cn/datasets/AIXIO/DesignX-MS">魔搭</a> 浏览模板库，也可以直接<a href="#模板编号">复制图中模板的 ID</a>。</sub>
 </p>
 
 **DesignX 是一个 AI 设计技能（Agent Skill），自带可检索的模板库。** 在对话里说清作品给谁看、用什么尺寸、要放哪些文字，AI 就会找出合适的版式，逐页展示预览。你选定模板后，AI 会参考它的构图、字体和配色，用你的内容重新设计。
@@ -184,7 +184,7 @@ python dx doctor --detect
 | 平台 | 安装依赖 | 初始化模板库 |
 | --- | --- | --- |
 | `hf` · [Hugging Face](https://huggingface.co/datasets/AIXIO/DesignX) | `python -m pip install Pillow huggingface_hub` | `python dx --platform hf clone` |
-| `ms` · [魔搭 ModelScope](https://www.modelscope.cn/datasets/xiabin/DesignX) | `python -m pip install Pillow "modelscope-hub>=0.7.3"` | `python dx --platform ms clone` |
+| `ms` · [魔搭 ModelScope](https://www.modelscope.cn/datasets/AIXIO/DesignX-MS) | `python -m pip install Pillow "modelscope-hub>=0.7.3"` | `python dx --platform ms clone` |
 
 `git clone` 下载项目代码。`dx clone` 初始化模板目录、搜索索引和本地操作日志，已有的有效记录会继续使用。预览图和完整模板包按需下载。同时使用两个平台时，请为它们[分别设置工作目录](skills/designx/SKILL.md#choose-the-dataset-platform)。
 

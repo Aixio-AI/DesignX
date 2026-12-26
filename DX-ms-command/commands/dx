@@ -5,14 +5,14 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from clone.clone_records import configure_clone
+from clone.clone_records import DEFAULT_SOURCE, configure_clone
 from fork.fork_records import configure_fork
 from pull.pull_records import configure_pull
 from push.push_package import configure_push
 
 
 def main():
-    parser = argparse.ArgumentParser(prog='dx', description='DesignX commands for ModelScope (xiabin/DesignX)')
+    parser = argparse.ArgumentParser(prog='dx', description=f'DesignX commands for ModelScope ({DEFAULT_SOURCE})')
     commands = parser.add_subparsers(dest='command', required=True)
     clone = commands.add_parser('clone', help='Reuse or initialize the local catalog, index, and author log')
     configure_clone(clone)

@@ -128,11 +128,11 @@ class RemoveTemplate(unittest.TestCase):
     def test_modelscope_sync_markers_are_unchanged(self):
         state = self.library / ".designx"
         state.mkdir()
-        self.history["base"]["repo_id"] = "xiabin/DesignX"
+        self.history["base"]["repo_id"] = "AIXIO/DesignX-MS"
         self.log.write_bytes(json.dumps(self.history).encode())
         markers = {}
         for rev, name in zip("abc", ("catalog-source.json", "sync-base.json", "upstream-source.json")):
-            source = {"platform": "ms", "repo_id": "xiabin/DesignX", "revision": rev * 40, "path": "catalog.json"}
+            source = {"platform": "ms", "repo_id": "AIXIO/DesignX-MS", "revision": rev * 40, "path": "catalog.json"}
             markers[state / name] = json.dumps(source).encode()
             (state / name).write_bytes(markers[state / name])
         self.check_result(self.invoke(), "removed")

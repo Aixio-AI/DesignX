@@ -10,11 +10,12 @@ from iteration import is_relative_path, read_object
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'skills' / 'designx' / 'scripts'))
 from dataset_platform import choose_platform
+from first_use import MS_DATASET
 from portable_files import install_new
 
 
 HUB = 'https://www.modelscope.cn'
-DEFAULT_SOURCE = 'xiabin/DesignX'
+DEFAULT_SOURCE = MS_DATASET
 
 
 def parse_source(source):

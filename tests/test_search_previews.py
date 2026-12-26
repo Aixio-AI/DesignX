@@ -120,7 +120,7 @@ class SearchPreviews(unittest.TestCase):
         self.assertIn("shards/10/previews/", Path(result["previews"][0]).as_posix())
 
     def test_only_matching_local_manifests_are_used_on_the_right_platform(self):
-        meta = {"designx_source": dict(self.origin, repo_id="xiabin/DesignX", platform="ms")}
+        meta = {"designx_source": dict(self.origin, repo_id="AIXIO/DesignX-MS", platform="ms")}
         private = {"repo_id": "my-team/my-library", "revision": "a" * 40,
                    "capacity": 4000, "templates": 1, "sequence_by_id": {self.item: 4000}}
         save_local_manifest(self.root, private)
@@ -130,7 +130,7 @@ class SearchPreviews(unittest.TestCase):
         self.assertEqual(TemplateSources(self.root, {}).ordered(self.item),
                          [("hf", private["repo_id"], "a" * 40, PurePosixPath("shards/1"))])
         self.assertEqual(TemplateSources(self.root, meta).ordered(self.item),
-                         [("ms", "xiabin/DesignX", "b" * 40, PurePosixPath("batch"))])
+                         [("ms", "AIXIO/DesignX-MS", "b" * 40, PurePosixPath("batch"))])
 
     def test_skip_absent_personal_item_but_retain_other_pinned_revisions(self):
         state = self.root / ".designx"
@@ -259,14 +259,14 @@ class SearchPreviews(unittest.TestCase):
         state = self.root / ".designx/modelscope"
         state.mkdir(parents=True)
         (state / "repo.json").write_bytes(b'{"repo_id":"alice/DesignX-dev"}')
-        meta = {"designx_source": dict(self.origin, repo_id="xiabin/DesignX", platform="ms")}
+        meta = {"designx_source": dict(self.origin, repo_id="AIXIO/DesignX-MS", platform="ms")}
         result = {"skill_path": self.skill, "pages": 3}
         with patch("template_sources.resolve_head", side_effect=OSError("unreachable")) as head, \
                 patch.object(previews, "download", side_effect=lambda src, name: self.files[name]) as fetch:
             previews.attach_previews(self.root, meta, [result])
         head.assert_called_once_with("ms", "alice/DesignX-dev")
         self.assertEqual(len(result["previews"]), 3)
-        self.assertTrue(all(c.args[0][:2] == ("ms", "xiabin/DesignX") for c in fetch.call_args_list))
+        self.assertTrue(all(c.args[0][:2] == ("ms", "AIXIO/DesignX-MS") for c in fetch.call_args_list))
 
     def test_missing_middle_page_and_invalid_count(self):
         del self.files[f"previews/{self.item}/002.webp"]

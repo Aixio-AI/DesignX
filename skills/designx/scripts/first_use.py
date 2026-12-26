@@ -16,9 +16,10 @@ from install import lock_installation, write_atomic
 
 
 HF_DATASET = "AIXIO/DesignX"
+MS_DATASET = "AIXIO/DesignX-MS"
 PUBLIC = {
     "hf": f"https://huggingface.co/datasets/{HF_DATASET}/resolve/main/",
-    "ms": "https://www.modelscope.cn/datasets/xiabin/DesignX/resolve/master/",
+    "ms": f"https://www.modelscope.cn/datasets/{MS_DATASET}/resolve/master/",
 }
 SAMPLE = 256
 TIMEOUT = 8

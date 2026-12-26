@@ -33,7 +33,7 @@
 </p>
 
 <p align="center">
-  <sub>Four posters and three deck covers from the <a href="https://huggingface.co/datasets/AIXIO/DesignX">DesignX catalog</a>. Browse on <a href="https://www.modelscope.cn/datasets/xiabin/DesignX">ModelScope</a> or <a href="#template-ids">copy a template ID</a>.</sub>
+  <sub>Four posters and three deck covers from the <a href="https://huggingface.co/datasets/AIXIO/DesignX">DesignX catalog</a>. Browse on <a href="https://www.modelscope.cn/datasets/AIXIO/DesignX-MS">ModelScope</a> or <a href="#template-ids">copy a template ID</a>.</sub>
 </p>
 
 **DesignX is an Agent Skill and a searchable design library.** Describe your audience, format and copy in chat. Your agent shows matching layouts, including every page of a multi-page template. Pick one and the agent uses its composition, typography and color instructions to create a new design with your content.
@@ -199,7 +199,7 @@ Look for `platform` in the result. On a fresh machine, DesignX checks the public
 | Platform | Install dependencies | Initialize the library |
 | --- | --- | --- |
 | `hf` · [Hugging Face](https://huggingface.co/datasets/AIXIO/DesignX) | `python -m pip install Pillow huggingface_hub` | `python dx --platform hf clone` |
-| `ms` · [ModelScope](https://www.modelscope.cn/datasets/xiabin/DesignX) | `python -m pip install Pillow "modelscope-hub>=0.7.3"` | `python dx --platform ms clone` |
+| `ms` · [ModelScope](https://www.modelscope.cn/datasets/AIXIO/DesignX-MS) | `python -m pip install Pillow "modelscope-hub>=0.7.3"` | `python dx --platform ms clone` |
 
 `git clone` gets the code. `dx clone` initializes the catalog, search index and local operation log, reusing valid records. DesignX downloads previews and full template packages on demand. To use both platforms, keep [separate workspaces](skills/designx/SKILL.md#choose-the-dataset-platform).
 

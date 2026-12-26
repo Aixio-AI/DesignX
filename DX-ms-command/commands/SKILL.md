@@ -30,7 +30,7 @@ Authors can publish their work or submit it for review.
 - `dx push` packages new and revised templates and publishes their ZIPs, previews, browse indexes, and library records to a personal Dataset. Start with the requested workspace. When its three author records are valid, publish that workspace directly, including creation of a missing personal Dataset. [Push Skill](push/SKILL.md)
 - `dx submit` links the pinned personal Dataset root and lists all eligible new template IDs in one official DesignX issue for review. [Submit Skill](submit/SKILL.md)
 
-For `dx merge`, its alias `dx review`, or a maintainer request such as `Review <Issue URL>`, follow the [merge Skill](merge/SKILL.md) in chat for the specified issue or the submission already under review. The maintainer’s confirmation of the checklist choices authorizes recording the choices, validating the accepted templates, and publishing the templates that pass to `master` in `xiabin/DesignX` in the same workflow. Use the [Dataset release Skill](../designx-dataset-release/SKILL.md) for shared catalog, synchronization, and publishing procedures when the command calls for them.
+For `dx merge`, its alias `dx review`, or a maintainer request such as `Review <Issue URL>`, follow the [merge Skill](merge/SKILL.md) in chat for the specified issue or the submission already under review. The maintainer’s confirmation of the checklist choices authorizes recording the choices, validating the accepted templates, and publishing the templates that pass to `master` in `AIXIO/DesignX-MS` in the same workflow. Use the [Dataset release Skill](../designx-dataset-release/SKILL.md) for shared catalog, synchronization, and publishing procedures when the command calls for them.
 
 ## Sign in to ModelScope
 
