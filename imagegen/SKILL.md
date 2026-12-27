@@ -31,12 +31,22 @@ This workflow can be read as ordinary Markdown by GPT, DeepSeek, Claude, Gemini,
 ## Workflow
 
 1. For a new image, identify the purpose, size or aspect ratio, exact text, and each reference's role. For an edit, identify the target, the requested change, and what must be preserved. Inputs supplied only for style, composition, mood, or subject reference can guide a new image. Pass them using the selected provider's supported inputs.
-2. Adapt the prompt using [prompting guidance](references/prompting.md) and [sample prompts](references/sample-prompts.md) when helpful. Use the chosen image tool or API to produce the raster asset.
+2. For recognizable subjects, apply [Named subjects](#named-subjects) before rendering. Adapt the prompt using [prompting guidance](references/prompting.md) and [sample prompts](references/sample-prompts.md) when helpful. Use the chosen image tool or API to produce the raster asset.
 3. Inspect supplied references using available vision tools before editing. If inspection is unavailable, work from the user's description and disclose that limitation. Pass original attachments or supported references to the editor. Copy the selected result to the requested destination when the host supports file writes.
 4. For multiple distinct assets, use distinct prompts. Generate each through the chosen route, or submit them as separate jobs when that API supports batch generation.
 5. For transparent output, request alpha through the selected tool's documented control. Preserve alpha for edits unless the user asks to change it. Verify actual transparency in the delivered pixels. If the provider lacks native alpha, use local background removal when it meets the brief and verify the cutout. Read the provider reference for supported controls.
 6. Inspect each result for the brief's composition, text, and edit constraints. Iterate with targeted changes. Use the user's destination when specified, save project assets in the project, and render preview-only results inline when supported. Use a new versioned filename for edits unless the user requests replacement. Report the provider or tool and the saved path for project assets.
 7. For the whole delivery, give the estimated Aixio splitting time above the [three numbered choices for layer splitting](../skills/designx/SKILL.md#offer-design-vectorization-after-delivery) once in the user's conversation language. Use the localized option 1 wording without pricing. Follow the linked workflow for manual upload links, including showing both links when neither can be verified. Treat no reply as a decline. For option 1 or a direct conversion request, [repeat the estimate before work and show timed stage updates](../skills/designx/SKILL.md#show-progress-for-direct-aixio-layer-splitting) for the approved batch.
+
+## Named subjects
+
+When the brief calls for a specific building, landmark, object, product model, person or fictional character to appear, **use its name and describe what makes it recognizable**. Resolve the intended location, edition, era or story arc from context. Keep the name in the subject description even if the template uses a generic role. Print it in the artwork only when the brief calls for a label or other visible copy.
+
+- **Describe directly** when the appearance is clear. Pair the precise name with a few distinctive visible features. For example, “Naruto Uzumaki in Part I, with spiky blond hair, three whisker marks on each cheek, a Leaf forehead protector and an orange jacket with dark blue shoulders.” Preserve any changes the user requested.
+- **Look up the appearance** when details are uncertain, a specific version matters or the user requests research. Follow [brief research](../classify-design-figure/SKILL.md#research-the-brief) and respect browsing limits. Inspect relevant images, then describe the features you verified. Use an actual reference image when authorized and supported, specifying its role and what to preserve. If no image was passed, describe the subject in words without claiming an attachment.
+- **Keep identities consistent.** In group scenes, pair each name with its own features, action and position. Repeat those features in each relevant standalone prompt across slides or images. Change them when the story or brief changes the version. Check the rendered subjects against those details and any verified references.
+
+If a name could identify different subjects and context cannot resolve a material difference, ask one focused question. See [examples by subject](references/prompting.md#named-subject-examples).
 
 ## Prompt augmentation
 
@@ -99,7 +109,7 @@ Asset type: <where the asset will be used>
 Primary request: <user's main prompt>
 Input images: <Image 1: role; Image 2: role> (optional)
 Scene/backdrop: <environment>
-Subject: <main subject>
+Subject: <main subject, including name, version and distinctive visible features when applicable>
 Style/medium: <photo/illustration/3D/etc>
 Composition/framing: <wide/close/top-down; placement>
 Lighting/mood: <lighting + mood>

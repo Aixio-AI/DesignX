@@ -5,6 +5,7 @@ These prompting principles apply to platform image tools and configured image AP
 ## Contents
 - [Structure](#structure)
 - [Specificity policy](#specificity-policy)
+- [Named subject examples](#named-subject-examples)
 - [Allowed and disallowed augmentation](#allowed-and-disallowed-augmentation)
 - [Composition and layout](#composition-and-layout)
 - [Constraints and invariants](#constraints-and-invariants)
@@ -26,6 +27,17 @@ These prompting principles apply to platform image tools and configured image AP
 - If the prompt is generic, you may add tasteful detail when it materially improves the output.
 - Treat examples in `sample-prompts.md` as fully-authored recipes, not as the default amount of augmentation to add to every request.
 - For photorealism, include `photorealistic` directly when that is the goal, plus concrete real-world texture such as pores, wrinkles, fabric wear, material grain, or imperfect everyday detail.
+
+## Named subject examples
+
+Use the [named subject workflow](../SKILL.md#named-subjects) when identity matters. The following phrases describe what to draw. Keep visible captions separate.
+
+- For a **building**, describe the silhouette, structure and viewpoint. “Sydney Opera House, viewed from the harbour, with overlapping white sail-shaped roofs rising from a broad stepped podium.”
+- For an **object or product**, specify the model, proportions, materials and distinguishing parts. “A classic 3×3 Rubik's Cube, with three visible faces, nine colored squares per face and narrow black seams.”
+- For a **person**, choose recognizable features and clothing appropriate to the requested date. “Frida Kahlo with dark braided hair pinned up, joined eyebrows and a direct gaze.”
+- For a **fictional character**, match the outfit and accessories to the story arc. “Naruto Uzumaki in Part I, with spiky blond hair, blue eyes, three whisker marks per cheek and an orange jacket with dark blue shoulders.”
+
+For a reference supplied to the renderer, give a precise role. For example, “Use Image 1 for the building's roof shape and proportions. Show the building at dusk from the waterfront.” If the image was only consulted during research, write the observed details directly into the prompt.
 
 ## Allowed and disallowed augmentation
 
