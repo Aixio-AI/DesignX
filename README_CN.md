@@ -6,6 +6,16 @@
 </h1>
 
 <p align="center">
+  <a href="https://github.com/Aixio-AI/DesignX"><kbd>◉ GitHub</kbd></a>
+  <a href="https://arxiv.org/abs/2612.43775"><kbd>▤ Technical Report</kbd></a>
+  <a href="https://huggingface.co/spaces/AIXIO/DesignX-Image-Decomposition"><kbd>▷ Online Demo</kbd></a>
+  <a href="https://aixio.app/"><kbd>◈ Aixio Online MCP</kbd></a>
+  <a href="https://huggingface.co/spaces/AIXIO/DesignX-Template-Gallery"><kbd>⊞ Online Template Gallery</kbd></a>
+  <a href="https://huggingface.co/datasets/AIXIO/DesignX"><kbd>🤗 Huggingface Template</kbd></a>
+  <a href="https://zj-binxia.github.io/designx-project-page/#latest-cases"><kbd>▣ Example cases</kbd></a>
+</p>
+
+<p align="center">
   <strong>做海报、信息图或演示文稿，先看版式，再让 AI 按你的内容出图。</strong>
 </p>
 
