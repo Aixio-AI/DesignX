@@ -12,6 +12,8 @@
   <a href="https://aixio.app/"><kbd>◈ Aixio Online MCP</kbd></a>
   <a href="https://huggingface.co/spaces/AIXIO/DesignX-Template-Gallery"><kbd>⊞ Online Template Gallery</kbd></a>
   <a href="https://huggingface.co/datasets/AIXIO/DesignX"><kbd>🤗 Huggingface Template</kbd></a>
+  <a href="https://huggingface.co/datasets/AIXIO/DesignX-Visual-Design-benchmark"><kbd>🤗 Visual Design Benchmark</kbd></a>
+  <a href="https://huggingface.co/datasets/AIXIO/DesignX-Decomposition-benchmark"><kbd>🤗 Decomposition Benchmark</kbd></a>
   <a href="https://zj-binxia.github.io/designx-project-page/#latest-cases"><kbd>▣ Example cases</kbd></a>
 </p>
 
