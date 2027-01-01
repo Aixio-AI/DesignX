@@ -4,10 +4,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "skills" / "designx" / "scripts"))
-from portable_files import (checked_child, install_new, is_portable_path, portable_path_key,
-                            sqlite_read_uri, template_paths_by_id)
-from stdio_utf8 import configure_utf8
-from workspace_lock import archive_lock
+from portable_files import (checked_child, is_portable_path, portable_path_key)
 
 
 def template_key(identifier):
