@@ -48,9 +48,9 @@
   <sub>Four posters and three deck covers from the <a href="https://huggingface.co/datasets/AIXIO/DesignX">DesignX catalog</a>. Browse on <a href="https://www.modelscope.cn/datasets/AIXIO/DesignX-MS">ModelScope</a> or <a href="#template-ids">copy a template ID</a>.</sub>
 </p>
 
-**DesignX is an Agent Skill and a searchable design library.** Describe your audience, format and copy in chat. Your agent shows matching layouts, including every page of a multi-page template. Pick one and the agent uses its composition, typography and color instructions to create a new design with your content.
+**DesignX is an AI design skill (Agent Skill) with a searchable online library of tens of thousands of high-quality templates across many formats, including presentations, posters, diagrams, resumes and e-commerce product pages.** Describe the purpose and context of your design in chat and provide your materials. Your agent searches the library for suitable layouts and shows a page-by-page preview. After you choose a template, DesignX uses its composition, typography and color palette as a reference to redesign your content.
 
-You can also save your own references as templates. DesignX keeps a local record of confirmed choices so it can learn, for example, that you like bold type for event posters and quieter layouts for reports.
+You can also save your own reference images as templates. DesignX records the choices you confirm locally on your machine and gradually learns your preferences for different scenarios. For example, it can learn that you prefer bold headlines for event posters and more whitespace for reports.
 
 ## Quick start
 
