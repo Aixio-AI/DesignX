@@ -7,7 +7,6 @@ import argparse
 import csv
 import json
 import re
-import shutil
 import tempfile
 import zipfile
 from collections import Counter, defaultdict
