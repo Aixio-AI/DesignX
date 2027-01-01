@@ -6,7 +6,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/Aixio-AI/DesignX"><img src="https://img.shields.io/badge/Agent%20Skill-DesignX-4c6ef5?style=flat" alt="DesignX Agent Skill"></a>
+  <a href="https://github.com/Aixio-AI/DesignX"><img src="./docs/assets/designx-agent-skill-badge.svg" alt="DesignX Agent Skill"></a>
   <a href="https://github.com/Aixio-AI/DesignX/stargazers"><img src="https://img.shields.io/github/stars/Aixio-AI/DesignX?style=flat&label=GitHub%20Stars" alt="GitHub stars"></a>
   <a href="https://github.com/Aixio-AI/DesignX"><img src="https://img.shields.io/badge/GitHub-DesignX-181717?style=flat&logo=github&logoColor=white" alt="GitHub"></a>
   <a href="https://huggingface.co/datasets/AIXIO/DesignX"><img src="https://img.shields.io/badge/Hugging%20Face-Templates-FFD21E?style=flat&logo=huggingface&logoColor=black" alt="Hugging Face templates"></a>
@@ -15,7 +15,7 @@
   <a href="https://huggingface.co/datasets/AIXIO/DesignX-Visual-Design-benchmark"><img src="https://img.shields.io/badge/Visual%20Design-Benchmark-orange?style=flat&logo=huggingface" alt="Visual Design benchmark"></a>
   <a href="https://huggingface.co/datasets/AIXIO/DesignX-Decomposition-benchmark"><img src="https://img.shields.io/badge/Decomposition-Benchmark-orange?style=flat&logo=huggingface" alt="Decomposition benchmark"></a>
   <a href="https://arxiv.org/abs/2612.43775"><img src="https://img.shields.io/badge/Technical%20Report-arXiv-B31B1B?style=flat&logo=arxiv" alt="Technical Report"></a>
-  <a href="https://aixio.app/"><img src="https://img.shields.io/badge/Aixio-Online%20MCP-101828?style=flat" alt="Aixio Online MCP"></a>
+  <a href="https://aixio.app/"><img src="./docs/assets/aixio-online-mcp-badge.svg" alt="Aixio Online MCP"></a>
   <a href="https://zj-binxia.github.io/designx-project-page/#latest-cases"><img src="https://img.shields.io/badge/Example-Cases-4c6ef5?style=flat" alt="Example cases"></a>
 </p>
 
