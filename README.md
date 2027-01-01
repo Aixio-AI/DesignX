@@ -9,10 +9,10 @@
 
 <p align="center">
   <strong>
-    <a href="https://github.com/Aixio-AI/DesignX">◉ GitHub</a>&nbsp;&nbsp;
+    <a href="https://github.com/Aixio-AI/DesignX"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/github-dark.svg"><img src="./docs/assets/github.svg" width="18" height="18" alt=""></picture> GitHub</a>&nbsp;&nbsp;
     <a href="https://arxiv.org/abs/2612.43775">▤ Technical Report</a>&nbsp;&nbsp;
     <a href="https://huggingface.co/spaces/AIXIO/DesignX-Image-Decomposition">▷ Online Demo</a><br>
-    <a href="https://aixio.app/">◈ Aixio Online MCP</a>&nbsp;&nbsp;
+    <a href="https://aixio.app/"><img src="./docs/assets/aixio.png" width="18" height="18" alt=""> Aixio Online MCP</a>&nbsp;&nbsp;
     <a href="https://huggingface.co/spaces/AIXIO/DesignX-Template-Gallery">⊞ Online Template Gallery</a>&nbsp;&nbsp;
     <a href="https://huggingface.co/datasets/AIXIO/DesignX">🤗 Huggingface Template</a><br>
     <a href="https://huggingface.co/datasets/AIXIO/DesignX-Visual-Design-benchmark">🤗 Visual Design Benchmark</a>&nbsp;&nbsp;
