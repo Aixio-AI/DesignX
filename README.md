@@ -6,19 +6,19 @@
 </h1>
 
 <p align="center">
-  <sub>Coding and Generation for Recommendation-Based Visual Design</sub>
+  <strong>Coding and Generation for Recommendation-Based Visual Design</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Aixio-AI/DesignX"><kbd>◉ GitHub</kbd></a>
-  <a href="https://arxiv.org/abs/2612.43775"><kbd>▤ Technical Report</kbd></a>
-  <a href="https://huggingface.co/spaces/AIXIO/DesignX-Image-Decomposition"><kbd>▷ Online Demo</kbd></a>
-  <a href="https://aixio.app/"><kbd>◈ Aixio Online MCP</kbd></a>
-  <a href="https://huggingface.co/spaces/AIXIO/DesignX-Template-Gallery"><kbd>⊞ Online Template Gallery</kbd></a>
-  <a href="https://huggingface.co/datasets/AIXIO/DesignX"><kbd>🤗 Huggingface Template</kbd></a>
-  <a href="https://huggingface.co/datasets/AIXIO/DesignX-Visual-Design-benchmark"><kbd>🤗 Visual Design Benchmark</kbd></a>
-  <a href="https://huggingface.co/datasets/AIXIO/DesignX-Decomposition-benchmark"><kbd>🤗 Decomposition Benchmark</kbd></a>
-  <a href="https://zj-binxia.github.io/designx-project-page/#latest-cases"><kbd>▣ Example cases</kbd></a>
+  <a href="https://github.com/Aixio-AI/DesignX"><kbd><big><strong>◉ GitHub</strong></big></kbd></a>
+  <a href="https://arxiv.org/abs/2612.43775"><kbd><big><strong>▤ Technical Report</strong></big></kbd></a>
+  <a href="https://huggingface.co/spaces/AIXIO/DesignX-Image-Decomposition"><kbd><big><strong>▷ Online Demo</strong></big></kbd></a>
+  <a href="https://aixio.app/"><kbd><big><strong>◈ Aixio Online MCP</strong></big></kbd></a>
+  <a href="https://huggingface.co/spaces/AIXIO/DesignX-Template-Gallery"><kbd><big><strong>⊞ Online Template Gallery</strong></big></kbd></a>
+  <a href="https://huggingface.co/datasets/AIXIO/DesignX"><kbd><big><strong>🤗 Huggingface Template</strong></big></kbd></a>
+  <a href="https://huggingface.co/datasets/AIXIO/DesignX-Visual-Design-benchmark"><kbd><big><strong>🤗 Visual Design Benchmark</strong></big></kbd></a>
+  <a href="https://huggingface.co/datasets/AIXIO/DesignX-Decomposition-benchmark"><kbd><big><strong>🤗 Decomposition Benchmark</strong></big></kbd></a>
+  <a href="https://zj-binxia.github.io/designx-project-page/#latest-cases"><kbd><big><strong>▣ Example cases</strong></big></kbd></a>
 </p>
 
 <p align="center">
