@@ -5,20 +5,20 @@
   </picture>
 </h1>
 
-<p align="center">
-  <strong>Coding and Generation for Recommendation-Based Visual Design</strong>
-</p>
+<h3 align="center">Coding and Generation for Recommendation-Based Visual Design</h3>
 
 <p align="center">
-  <a href="https://github.com/Aixio-AI/DesignX"><kbd><big><strong>◉ GitHub</strong></big></kbd></a>
-  <a href="https://arxiv.org/abs/2612.43775"><kbd><big><strong>▤ Technical Report</strong></big></kbd></a>
-  <a href="https://huggingface.co/spaces/AIXIO/DesignX-Image-Decomposition"><kbd><big><strong>▷ Online Demo</strong></big></kbd></a>
-  <a href="https://aixio.app/"><kbd><big><strong>◈ Aixio Online MCP</strong></big></kbd></a>
-  <a href="https://huggingface.co/spaces/AIXIO/DesignX-Template-Gallery"><kbd><big><strong>⊞ Online Template Gallery</strong></big></kbd></a>
-  <a href="https://huggingface.co/datasets/AIXIO/DesignX"><kbd><big><strong>🤗 Huggingface Template</strong></big></kbd></a>
-  <a href="https://huggingface.co/datasets/AIXIO/DesignX-Visual-Design-benchmark"><kbd><big><strong>🤗 Visual Design Benchmark</strong></big></kbd></a>
-  <a href="https://huggingface.co/datasets/AIXIO/DesignX-Decomposition-benchmark"><kbd><big><strong>🤗 Decomposition Benchmark</strong></big></kbd></a>
-  <a href="https://zj-binxia.github.io/designx-project-page/#latest-cases"><kbd><big><strong>▣ Example cases</strong></big></kbd></a>
+  <strong>
+    <a href="https://github.com/Aixio-AI/DesignX">◉ GitHub</a>&nbsp;&nbsp;
+    <a href="https://arxiv.org/abs/2612.43775">▤ Technical Report</a>&nbsp;&nbsp;
+    <a href="https://huggingface.co/spaces/AIXIO/DesignX-Image-Decomposition">▷ Online Demo</a>&nbsp;&nbsp;
+    <a href="https://aixio.app/">◈ Aixio Online MCP</a>&nbsp;&nbsp;
+    <a href="https://huggingface.co/spaces/AIXIO/DesignX-Template-Gallery">⊞ Online Template Gallery</a>&nbsp;&nbsp;
+    <a href="https://huggingface.co/datasets/AIXIO/DesignX">🤗 Huggingface Template</a>&nbsp;&nbsp;
+    <a href="https://huggingface.co/datasets/AIXIO/DesignX-Visual-Design-benchmark">🤗 Visual Design Benchmark</a>&nbsp;&nbsp;
+    <a href="https://huggingface.co/datasets/AIXIO/DesignX-Decomposition-benchmark">🤗 Decomposition Benchmark</a>&nbsp;&nbsp;
+    <a href="https://zj-binxia.github.io/designx-project-page/#latest-cases">▣ Example cases</a>
+  </strong>
 </p>
 
 <p align="center">
