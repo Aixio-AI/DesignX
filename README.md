@@ -11,10 +11,10 @@
   <strong>
     <a href="https://github.com/Aixio-AI/DesignX">◉ GitHub</a>&nbsp;&nbsp;
     <a href="https://arxiv.org/abs/2612.43775">▤ Technical Report</a>&nbsp;&nbsp;
-    <a href="https://huggingface.co/spaces/AIXIO/DesignX-Image-Decomposition">▷ Online Demo</a>&nbsp;&nbsp;
+    <a href="https://huggingface.co/spaces/AIXIO/DesignX-Image-Decomposition">▷ Online Demo</a><br>
     <a href="https://aixio.app/">◈ Aixio Online MCP</a>&nbsp;&nbsp;
     <a href="https://huggingface.co/spaces/AIXIO/DesignX-Template-Gallery">⊞ Online Template Gallery</a>&nbsp;&nbsp;
-    <a href="https://huggingface.co/datasets/AIXIO/DesignX">🤗 Huggingface Template</a>&nbsp;&nbsp;
+    <a href="https://huggingface.co/datasets/AIXIO/DesignX">🤗 Huggingface Template</a><br>
     <a href="https://huggingface.co/datasets/AIXIO/DesignX-Visual-Design-benchmark">🤗 Visual Design Benchmark</a>&nbsp;&nbsp;
     <a href="https://huggingface.co/datasets/AIXIO/DesignX-Decomposition-benchmark">🤗 Decomposition Benchmark</a>&nbsp;&nbsp;
     <a href="https://zj-binxia.github.io/designx-project-page/#latest-cases">▣ Example cases</a>
