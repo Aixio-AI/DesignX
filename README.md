@@ -6,6 +6,10 @@
 </h1>
 
 <p align="center">
+  <sub>Coding and Generation for Recommendation-Based Visual Design</sub>
+</p>
+
+<p align="center">
   <a href="https://github.com/Aixio-AI/DesignX"><kbd>◉ GitHub</kbd></a>
   <a href="https://arxiv.org/abs/2612.43775"><kbd>▤ Technical Report</kbd></a>
   <a href="https://huggingface.co/spaces/AIXIO/DesignX-Image-Decomposition"><kbd>▷ Online Demo</kbd></a>
@@ -19,10 +23,6 @@
 
 <p align="center">
   <strong>Preview layouts for posters, infographics and slides. Pick one for your AI agent to adapt.</strong>
-</p>
-
-<p align="center">
-  <strong>Coding and Generation for Recommendation-Based Visual Design</strong>
 </p>
 
 <p align="center">
