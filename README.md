@@ -22,6 +22,10 @@
 </p>
 
 <p align="center">
+  <strong>Coding and Generation for Recommendation-Based Visual Design</strong>
+</p>
+
+<p align="center">
   <a href="https://huggingface.co/datasets/AIXIO/DesignX"><strong>36,306 templates</strong></a> · 163 design types · 46,104 reference images · 1,560 multi-page templates
 </p>
 
