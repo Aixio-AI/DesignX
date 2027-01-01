@@ -16,19 +16,9 @@
 
 <h3 align="center">Coding and Generation for Recommendation-Based Visual Design</h3>
 
-<p align="center">
-  <strong>
-    <a href="https://github.com/Aixio-AI/DesignX"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/github-dark.svg"><img src="./docs/assets/github.svg" width="18" height="18" alt=""></picture> GitHub</a>&nbsp;&nbsp;
-    <a href="https://arxiv.org/abs/2612.43775">▤ Technical Report</a>&nbsp;&nbsp;
-    <a href="https://huggingface.co/spaces/AIXIO/DesignX-Image-Decomposition">▷ Online Demo</a><br>
-    <a href="https://aixio.app/"><img src="./docs/assets/aixio.png" width="18" height="18" alt=""> Aixio Online MCP</a>&nbsp;&nbsp;
-    <a href="https://huggingface.co/spaces/AIXIO/DesignX-Template-Gallery">⊞ Online Template Gallery</a>&nbsp;&nbsp;
-    <a href="https://huggingface.co/datasets/AIXIO/DesignX">🤗 Huggingface Template</a><br>
-    <a href="https://huggingface.co/datasets/AIXIO/DesignX-Visual-Design-benchmark">🤗 Visual Design Benchmark</a>&nbsp;&nbsp;
-    <a href="https://huggingface.co/datasets/AIXIO/DesignX-Decomposition-benchmark">🤗 Decomposition Benchmark</a>&nbsp;&nbsp;
-    <a href="https://zj-binxia.github.io/designx-project-page/#latest-cases">▣ Example cases</a>
-  </strong>
-</p>
+**[<img src="https://github.com/Aixio-AI/DesignX/raw/main/docs/assets/github.svg" width="18" height="18" alt="GitHub"> GitHub](https://github.com/Aixio-AI/DesignX)&nbsp;&nbsp;[▤ Technical Report](https://arxiv.org/abs/2612.43775)&nbsp;&nbsp;[▷ Online Demo](https://huggingface.co/spaces/AIXIO/DesignX-Image-Decomposition)**\
+**[<img src="https://github.com/Aixio-AI/DesignX/raw/main/docs/assets/aixio.png" width="18" height="18" alt="Aixio Online MCP"> Aixio Online MCP](https://aixio.app/)&nbsp;&nbsp;[⊞ Online Template Gallery](https://huggingface.co/spaces/AIXIO/DesignX-Template-Gallery)&nbsp;&nbsp;[🤗 Huggingface Template](https://huggingface.co/datasets/AIXIO/DesignX)**\
+**[🤗 Visual Design Benchmark](https://huggingface.co/datasets/AIXIO/DesignX-Visual-Design-benchmark)&nbsp;&nbsp;[🤗 Decomposition Benchmark](https://huggingface.co/datasets/AIXIO/DesignX-Decomposition-benchmark)&nbsp;&nbsp;[▣ Example cases](https://zj-binxia.github.io/designx-project-page/#latest-cases)**
 
 <p align="center">
   <strong>做海报、信息图或演示文稿，先看版式，再让 AI 按你的内容出图。</strong>
