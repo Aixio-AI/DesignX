@@ -320,3 +320,21 @@ python dx retrieve tpl-3a981c635e0512d11cbe
 ## 许可证
 
 `imagegen/` 目录附有 [Apache 2.0 许可证](imagegen/LICENSE.txt)。目前仓库没有统一的项目级许可证。
+
+## 联系与合作
+
+如果你想参与合作、把 DesignX 集成到工作流，或者有使用问题，可以通过下面的入口联系。
+
+- 💬 **问题与交流** — [GitHub Issues](https://github.com/Aixio-AI/DesignX/issues)
+- 🐛 **Bug 报告与功能建议** — [GitHub Issues](https://github.com/Aixio-AI/DesignX/issues)
+
+## Star History
+
+<p align="center">
+  <a href="https://www.star-history.com/#Aixio-AI/DesignX&Date">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Aixio-AI/DesignX&type=Date&theme=dark">
+      <img src="https://api.star-history.com/svg?repos=Aixio-AI/DesignX&type=Date" alt="Aixio-AI/DesignX Star History" width="700">
+    </picture>
+  </a>
+</p>

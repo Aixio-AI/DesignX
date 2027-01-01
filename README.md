@@ -343,3 +343,21 @@ In a typical round of ten, the first six recommendations are based on the curren
 ## License
 
 The `imagegen/` directory includes an [Apache 2.0 license](imagegen/LICENSE.txt). DesignX currently has no repository-wide license.
+
+## Contact & Collaboration
+
+Looking to collaborate, integrate DesignX into your workflow, or ask a question?
+
+- 💬 **Questions & sharing** — [GitHub Issues](https://github.com/Aixio-AI/DesignX/issues)
+- 🐛 **Bug reports & feature requests** — [GitHub Issues](https://github.com/Aixio-AI/DesignX/issues)
+
+## Star History
+
+<p align="center">
+  <a href="https://www.star-history.com/#Aixio-AI/DesignX&Date">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Aixio-AI/DesignX&type=Date&theme=dark">
+      <img src="https://api.star-history.com/svg?repos=Aixio-AI/DesignX&type=Date" alt="Star History Chart for Aixio-AI/DesignX" width="700">
+    </picture>
+  </a>
+</p>
