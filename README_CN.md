@@ -5,16 +5,20 @@
   </picture>
 </h1>
 
+<h3 align="center">Coding and Generation for Recommendation-Based Visual Design</h3>
+
 <p align="center">
-  <a href="https://github.com/Aixio-AI/DesignX"><kbd>◉ GitHub</kbd></a>
-  <a href="https://arxiv.org/abs/2612.43775"><kbd>▤ Technical Report</kbd></a>
-  <a href="https://huggingface.co/spaces/AIXIO/DesignX-Image-Decomposition"><kbd>▷ Online Demo</kbd></a>
-  <a href="https://aixio.app/"><kbd>◈ Aixio Online MCP</kbd></a>
-  <a href="https://huggingface.co/spaces/AIXIO/DesignX-Template-Gallery"><kbd>⊞ Online Template Gallery</kbd></a>
-  <a href="https://huggingface.co/datasets/AIXIO/DesignX"><kbd>🤗 Huggingface Template</kbd></a>
-  <a href="https://huggingface.co/datasets/AIXIO/DesignX-Visual-Design-benchmark"><kbd>🤗 Visual Design Benchmark</kbd></a>
-  <a href="https://huggingface.co/datasets/AIXIO/DesignX-Decomposition-benchmark"><kbd>🤗 Decomposition Benchmark</kbd></a>
-  <a href="https://zj-binxia.github.io/designx-project-page/#latest-cases"><kbd>▣ Example cases</kbd></a>
+  <strong>
+    <a href="https://github.com/Aixio-AI/DesignX"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/assets/github-dark.svg"><img src="./docs/assets/github.svg" width="18" height="18" alt=""></picture> GitHub</a>&nbsp;&nbsp;
+    <a href="https://arxiv.org/abs/2612.43775">▤ Technical Report</a>&nbsp;&nbsp;
+    <a href="https://huggingface.co/spaces/AIXIO/DesignX-Image-Decomposition">▷ Online Demo</a><br>
+    <a href="https://aixio.app/"><img src="./docs/assets/aixio.png" width="18" height="18" alt=""> Aixio Online MCP</a>&nbsp;&nbsp;
+    <a href="https://huggingface.co/spaces/AIXIO/DesignX-Template-Gallery">⊞ Online Template Gallery</a>&nbsp;&nbsp;
+    <a href="https://huggingface.co/datasets/AIXIO/DesignX">🤗 Huggingface Template</a><br>
+    <a href="https://huggingface.co/datasets/AIXIO/DesignX-Visual-Design-benchmark">🤗 Visual Design Benchmark</a>&nbsp;&nbsp;
+    <a href="https://huggingface.co/datasets/AIXIO/DesignX-Decomposition-benchmark">🤗 Decomposition Benchmark</a>&nbsp;&nbsp;
+    <a href="https://zj-binxia.github.io/designx-project-page/#latest-cases">▣ Example cases</a>
+  </strong>
 </p>
 
 <p align="center">
